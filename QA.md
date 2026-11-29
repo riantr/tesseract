@@ -43,7 +43,7 @@ run metadata, value contexts, slices or history, and no cross-run history fits i
 255 at all. The lattice side is now chosen from the live entry count and recorded
 in the file, up to side 10, so the ceiling is 9999. What moved, and is
 re-measured below: the symbol count (+2, both new fns), the interface files (now
-**15 identical, 0 differing** — the published 0.1.17 is byte-identical to this
+**15 identical, 0 differing** — the published 0.1.18 is byte-identical to this
 tree), and the load
 curve, which now runs past the old ceiling. The suite grew six tests, 422 → **428**,
 one per loss the change closes and one per boundary of the new cap.
@@ -85,7 +85,7 @@ license should not change what a consumer's code has to compile against.
 | 4 | **Unit** | **428 tests, 428 passed, 0 failed**, on 4 check targets under `--deny-warn` | `moon test --target wasm --deny-warn` |
 | 5 | **Integration** | **22** production edges across 14 packages (+1 test-only); **11** crossed by an in-tree test that names the other package; **11** covered only from outside the package | `node qa/integration.mjs` |
 | 6 | **API** | **531** public symbols (62 types, 171 fns, 291 methods, 7 consts); naming **100 %** conformant; **0 findings** (75 in the 0.1.13 sweep); **54** symbols attributed to the `#derive` clause that generates them | `node qa/api.mjs` |
-| 7 | **Contract** | **531** symbols in the working tree against the published 0.1.17: **0** of the 529 published ones changed shape, **2** are local-only (`max_entries`, `saved_side`); the published package's own interface files **15 identical, 0 differing** — the published `pkg.generated.mbti` files are byte-identical to the tree's; every published accessor **returns the number the contract names**; the probe of the published artifact: **9 tests, 9 passed**; **12** error codes, **12/12** documented and **12/12** asserted on the code; **0** findings in the working tree, **3** in the published artifact, **0** in the drift, **0** checks skipped | `node qa/contract.mjs` |
+| 7 | **Contract** | **531** symbols in the working tree against the published 0.1.18: **0** published symbols missing locally and **0** local symbols missing from the published index — the published surface and this tree are the same 531 symbols; the published package's own interface files **15 identical, 0 differing** — the published `pkg.generated.mbti` files are byte-identical to the tree's; every published accessor **returns the number the contract names**; the probe of the published artifact: **9 tests, 9 passed**; **12** error codes, **12/12** documented and **12/12** asserted on the code; **0** findings in the working tree, **3** in the published artifact (the registry's index naming `cmd/*` types), **0** in the drift, **0** checks skipped | `node qa/contract.mjs` |
 | 8 | **Component** | **8** library packages, coverage from **15.6 %** to **98.5 %**; **0** API findings across the module's packages | `node qa/api.mjs`, `node qa/coverage.mjs` |
 | 9 | **Gherkin** | **7** features, **54** scenarios, **222** steps, **54/54** pass | `node qa/gherkin.mjs` |
 | 10 | **E2E** | **72** commands across **5** CLIs mapped onto **4** layers; **0** exercised by no layer; **5** exercised only by the unit suite | `node qa/e2e.mjs` |
@@ -576,7 +576,7 @@ argued:
 | the finding | the check | the verdict |
 |---|---|---|
 | `DEAD-CODE` ×6 — "statement is unreachable after an unconditional exit" | the six flagged lines are the **argument expressions of a `return`**, which are evaluated *before* the exit | false. Run against the CLI: `SELECT … WHERE line(1, 7)` prints **`Axis must be 0..3, got 7`** — the very string the analyser called dead |
-| `DEAD-CODE` ×3 in `lattice.mbt` | same shape, on `plane_through`'s message | false. A probe against the **published 0.1.17** prints `Axis must be 0..3, got 0 and 9` |
+| `DEAD-CODE` ×3 in `lattice.mbt` | same shape, on `plane_through`'s message | false. A probe against the **published 0.1.17** — the version that was published when the analyser ran — prints `Axis must be 0..3, got 0 and 9` |
 | `UNREACHABLE` — "the then-branch is unreachable", evidence `hit` (`exec.mbt:676`) | `hit` is set inside a `for` body and a nested `if` in a `match` arm | false. Insert a row, then `WHERE 'a' IN ('x','a')` returns **1 record** — the branch was taken |
 | `UNREACHABLE` — the else-branch, evidence `saw_null` (`exec.mbt:682`) | the same loop | false. `WHERE NOT ('z' IN ('x','y'))` returns **1 record** (the else branch) and `WHERE NOT ('z' IN ('x', NULL))` returns **0** (the `saw_null` branch). Both are live |
 | `UNREACHABLE` — `apply_columns`, evidence `wanted.length()==0 && derived.length()==0` (`exec.mbt:1681`) | the column list is non-empty for a named-column query | false. `SELECT key, value FROM tesseract` returns the row |
@@ -628,6 +628,25 @@ signatures, the same behaviour — the ceiling is still 9999 entries, the
 checkpoint format is unchanged, and the analyser's own counters are identical
 before and after the rename (**680 164** trace events, **103 040** steps,
 **52** abstract findings), which is what a pure rename should look like.
+
+**And the fuzz module had a defect of its own, hidden by the same stale
+cache.** `qa/fuzz`'s hostile-input corpus held a **raw U+2028** (LINE
+SEPARATOR) inside a string literal, alongside U+00A0 and U+FEFF. The current
+lexer refuses it outright:
+
+```
+Error: [3001]  qa/fuzz/fuzz.mbt:97:64
+  Lexing error: U+2028 LINE SEPARATOR is not allowed: a MoonBit line ends
+  only with `\n` or `\r\n`. Inside a string literal, write it as an escape
+  instead.
+```
+
+The three invisible characters are now written as `"\u{a0}"`, `"\u{2028}"` and
+`"\u{feff}"`. **The characters the fuzzer feeds are unchanged** — only the way
+the source spells them is — and `qa/fuzz` passes **6 of 6** against the
+published 0.1.18 again. A corpus of hostile inputs is worth nothing if the
+corpus itself does not compile; that is the fourth time in this record that a
+check was reporting on something that was not the thing it claimed to check.
 
 ---
 
@@ -818,7 +837,7 @@ non-zero: the exit code means *the working tree has a defect*.
 ### The four checkpoint defects are closed in the artifact, not only in the tree
 
 They were fixed in the tree in the previous round and were closed in the
-published package by this one. The probe of the published 0.1.17 passes 9 of 9:
+published package by this one. The probe of the published 0.1.18 passes 9 of 9:
 the unknown version, the wrong header key, the missing header and the reload are
 all refused, the store keeps what it held when the reload is refused, and every
 accessor of the two opaque value types returns the number the contract names.
@@ -827,12 +846,19 @@ accessor of the two opaque value types returns the number the contract names.
 
 ## What is not claimed
 
-- **The published 0.1.17 is clean where it was measured, and that is not the
+- **The published 0.1.18 is clean where it was measured, and that is not the
   same as audited.** The probe covers the checkpoint contract's four refusals,
   the round trip, and the accessors of the two opaque value types; the
   published package's interface files are byte-identical to the tree's. The 3
   `LOW` findings against the published artifact are about the registry's index,
   not about the module's code, and every re-publish reproduces them.
+- **The two analysers' verdicts are about the code, not about the release.**
+  `moonbit_static_analysis` reports `actionable = 0` and LunaFlow's 138
+  findings are 18 checkable ones that are all false positives — but neither
+  tool compiles a package, checks a dependency set, or opens a consumer's
+  build. The defect that made 0.1.17 unusable was found by *running* them,
+  and it would have been found by any build: a tool that reports on the code
+  is not a tool that reports on what will ship.
 - **Coverage of `cmd/` is 0 %.** The binaries have no in-process tests; they
   are driven as processes by `cli-smoke.mjs` (**103** checks) and `gui-smoke.mjs`
   (**45** checks), and the line-coverage tool cannot see that.

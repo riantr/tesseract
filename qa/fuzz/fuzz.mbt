@@ -91,10 +91,18 @@ pub let templates : Array[String] = [
 
 ///|
 /// The characters a mutation likes to use.
+///
+/// The three invisible ones are written as escapes. A raw U+2028 in a string
+/// literal is a line terminator to the lexer, and the current toolchain
+/// refuses it outright: *"U+2028 LINE SEPARATOR is not allowed: a MoonBit line
+/// ends only with `\n` or `\r\n`. Inside a string literal, write it as an
+/// escape instead."* The characters the fuzzer feeds are unchanged; only the
+/// way the source spells them is.
 pub let nasty : Array[String] = [
   "'", "\"", "`", ";", ",", "(", ")", "*", "-", "/", "%", "=", "<", ">", ".", "?",
   ":", "!", "&", "|", "^", "~", "$", "@", "#", "\\", "{", "}", "[", "]", "\n", "\t",
-  "\r", " ", "0", "9", "x", "SELECT", "FROM", "苹果", "🍎", " ", " ", "﻿",
+  "\r", " ", "0", "9", "x", "SELECT", "FROM", "苹果", "🍎", "\u{a0}", "\u{2028}",
+  "\u{feff}",
 ]
 
 ///|
