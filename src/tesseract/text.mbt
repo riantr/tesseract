@@ -172,7 +172,7 @@ pub fn cu_char(c : Int32) -> Char {
 /// characters themselves are all kept, including the ones that take two code
 /// units.
 pub fn upper(s : String) -> String {
-  let b = StringBuilder::StringBuilder(size_hint=s.length())
+  let b = StringBuilder::StringBuilder(capacity=s.length())
   let mut i = 0
   while i < s.length() {
     let c = s.at(i).to_int()
@@ -194,7 +194,7 @@ pub fn upper(s : String) -> String {
 /// The folding is ASCII-only on purpose, and the characters are all kept — see
 /// `upper`.
 pub fn lower(s : String) -> String {
-  let b = StringBuilder::StringBuilder(size_hint=s.length())
+  let b = StringBuilder::StringBuilder(capacity=s.length())
   let mut i = 0
   while i < s.length() {
     let c = s.at(i).to_int()
@@ -497,7 +497,7 @@ pub fn join(parts : Array[String], sep : String) -> String {
 ///|
 /// Right-pads with spaces to `w`, for table rendering.
 pub fn pad_right(s : String, w : Int32) -> String {
-  let b = StringBuilder::StringBuilder(size_hint=w)
+  let b = StringBuilder::StringBuilder(capacity=w)
   b.write_string(s)
   let mut i = s.length()
   while i < w {
@@ -510,7 +510,7 @@ pub fn pad_right(s : String, w : Int32) -> String {
 ///|
 /// Left-pads with spaces to `w`, for table rendering.
 pub fn pad_left(s : String, w : Int32) -> String {
-  let b = StringBuilder::StringBuilder(size_hint=w)
+  let b = StringBuilder::StringBuilder(capacity=w)
   let mut i = s.length()
   while i < w {
     b.write_char(' ')

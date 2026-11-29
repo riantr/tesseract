@@ -12,7 +12,11 @@
 import { spawn } from "node:child_process";
 
 const PORT = process.env.PROTON_DEVTOOLS_PORT || "";
-const URL_PREFIX = process.env.TESSERACT_URL_PREFIX || "cmd/gui/web/index.html";
+// An optional narrowing of the page candidates. It is empty by default: the
+// scheme the page is served under is proton's business, and proton 0.10.1
+// changed it from a path under the repository to `https://proton.localhost/`.
+// The suite recognises the page by its own markup instead.
+const URL_PREFIX = process.env.TESSERACT_URL_PREFIX || "";
 
 const log = (...a) => console.log(...a);
 
@@ -54,13 +58,6 @@ function startApp() {
     exitCode: () => code,
     tail: () => buf.trim().split("\n").slice(-15).join("\n"),
   };
-}
-
-async function pageTarget(port) {
-  const res = await fetch(`http://127.0.0.1:${port}/json/list`);
-  const list = await res.json();
-  return list.find((t) => t.type === "page" && t.url.includes(URL_PREFIX)) ||
-    list.find((t) => t.type === "page");
 }
 
 class Cdp {
@@ -121,6 +118,54 @@ function check(name, got, want, extra) {
 const chips = (cdp) => cdp.eval("document.getElementById('chips').innerText.replace(/\\n/g,' | ')");
 const resp = (cdp) => cdp.eval("document.getElementById('outResp').innerText.replace(/\\n/g,' | ')");
 
+// The page is picked by the app's own marker element, not by its URL.
+//
+// Proton 0.10.1 serves the page at `https://proton.localhost/index.html`
+// instead of the `cmd/gui/web/index.html` path the older CLI used, so a
+// URL-prefix match silently stopped matching and the fallback - "the first
+// page target" - picked a window that had not rendered the app yet. The
+// symptom was `Cannot read properties of null (reading 'innerText')` on the
+// very first DOM read.
+//
+// The page that carries `#chips` IS the app, whatever scheme or path it
+// arrived under, so that is what the suite waits for. `URL_PREFIX` still
+// narrows the candidates when it is set, but it is no longer the only way a
+// target can be recognised.
+const APP_MARKER = "document.getElementById('chips')";
+
+async function connectToApp(port, deadline) {
+  let lastUrls = [];
+  while (Date.now() < deadline) {
+    let list = [];
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/json/list`);
+      list = await res.json();
+    } catch {}
+    const pages = list.filter((t) => t.type === "page");
+    lastUrls = pages.map((t) => t.url);
+    // A prefix match is a preference, not a requirement: the page may have
+    // been served under another scheme entirely.
+    const preferred = pages.filter((t) => t.url.includes(URL_PREFIX));
+    for (const t of [...preferred, ...pages]) {
+      let cdp;
+      try {
+        cdp = await Cdp.connect(t.webSocketDebuggerUrl);
+        await cdp.send("Runtime.enable");
+        const has = await cdp.eval(`String(!!${APP_MARKER})`);
+        if (has === "true") return cdp;
+      } catch {
+        // A target that cannot be talked to is not the one we want; try the
+        // next one and keep waiting.
+      }
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(
+    "no page target carrying the app's #chips element appeared" +
+      (lastUrls.length ? `; page targets seen: ${lastUrls.join(", ")}` : "; no page targets at all"),
+  );
+}
+
 async function main() {
   const { proc, port, exitCode, tail } = startApp();
   let cdp;
@@ -139,17 +184,7 @@ async function main() {
     }
     if (!port_) throw new Error("no DevTools endpoint appeared on stderr");
 
-    let target = null;
-    while (Date.now() < ready) {
-      try {
-        target = await pageTarget(port_);
-        if (target) break;
-      } catch {}
-      await new Promise((r) => setTimeout(r, 500));
-    }
-    if (!target) throw new Error("no page target");
-    cdp = await Cdp.connect(target.webSocketDebuggerUrl);
-    await cdp.send("Runtime.enable");
+    cdp = await connectToApp(port_, ready);
 
     // Wait for the first paint driven by app:state.
     for (let i = 0; i < 60; i++) {

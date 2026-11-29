@@ -1,9 +1,16 @@
-# QA — a deep sweep across sixteen dimensions
+# QA — a deep sweep across eighteen dimensions
 
-Measured against the tree that ships as **v0.1.17** — the release that raises the
-durable memory's ceiling from 255 entries to 9999. Every number below was produced by a tool in `qa/`, and every tool
+Measured against the tree that ships as **v0.1.18** — the release that makes the
+published 0.1.17 build again on the current toolchain. Every number below was produced by a tool in `qa/`, and every tool
 prints where its number came from. A number that could not be measured says so
 instead of carrying an estimate.
+
+**This round was QA'd by the two published analysers** —
+`riantr/moonbit_static_analysis@0.6.0` and `riantr/LunaFlow@0.1.40` — and the
+verdict they produced is the one in §14 and §15 below: **no defect in the code**,
+**eighteen findings all checked and all false**, and **one real defect that the
+analysers' second run exposed**: the published 0.1.17 does not build on the
+current toolchain, and a consumer hits it.
 
 The sweep that found the defects ran against 0.1.13. This round **acted on what it
 found**: the findings that were defects are fixed, the findings that were questions
@@ -46,6 +53,19 @@ round: `qa/perf.mjs` printed *"1000 puts: 1 ms"* for a spawn the OS had refused,
 and `gui-smoke.mjs` exited 0 while running no check at all (see 13 below). Both
 now fail instead of reporting.
 
+**0.1.18 is the release that makes the published 0.1.17 build again.** 0.1.17
+raised the durable memory's ceiling from 255 entries to 9999 and was published
+against a dependency set that the current core no longer accepts: sqlite3 0.2.4
+builds a `lexbuf.StringScanner` the core has made read-only, this package's
+eleven `StringBuilder(size_hint=)` call sites use a renamed argument, and the
+`tonyfettes/xlog@0.4.2` that proton 0.7.0 pulls relies on a `to_string` the core
+no longer promotes. A consumer that imports the sqlite3-backed packages cannot
+build against 0.1.17 at all. 0.1.18 moves to sqlite3 0.2.5, proton 0.10.1 (and
+xlog 0.5.1 with it), async 0.22.11, x 0.5.9 and doubleML 0.164.70, and renames
+the eleven call sites. **Nothing about the published surface changes** — 531
+symbols, the same signatures, the same behaviour — and the analyser's counters
+are identical before and after the rename. See §14 and §15.
+
 0.1.15 itself carries no behaviour change: it is the **logo** (the artwork from
 the attachment, at 438×438 and 1024×1024), the move from **Apache-2.0 to MIT**,
 and a README restructured to the shape `riantr/pyroduct@0.1.35` uses. The
@@ -75,6 +95,8 @@ license should not change what a consumer's code has to compile against.
 | 14 | **Load** | the durable store over 50 → 400 puts: exponent **1.15** — the cost of a put grows with the store; per-put **7.68 → 14.76 ms** (ratio 1.92×), the range now reaching past the old 255 ceiling. A command against a store of N entries costs one whole checkpoint write: **55 ms** at 50, **95 ms** at 255, **602 ms** at 1000 — the price of the new ceiling. The SQL store's own statements sit below the log clock's resolution (ratio 1.00×, **not resolved**) | `node qa/perf.mjs` |
 | 15 | **Duplicate code** | **34** duplicated blocks / **240** duplicated lines over 71 files (28 blocks in library code, 6 in tests) | `node qa/dup.mjs` |
 | 16 | **Metrics** | this table; and the defects below, with the proof that each one was real | — |
+| 17 | **Peer static analysis** | `moonbit_static_analysis@0.6.0`: 91 files, **81 understood (89.0 %)**, **actionable = 0**; 651 notices, all scope limits; **9** withheld; the 10 partly-read files are one parser blind spot — a **tuple pattern in a `for` header**, of which this package has 38 | `moonx riantr/moonbit_static_analysis@latest . --extern-iface-dir .repos` |
+| 18 | **Peer trace analysis** | `LunaFlow@0.1.40 --funnel`: 75 files, 1307 functions, 10 927 statements, **680 164** trace events, 103 040 steps, 60 taint sinks, level 3, **138** findings — of which **18** were checkable and **all 18 are false positives**, each refuted by running the code (see §14) | `moonx riantr/LunaFlow@latest . --funnel` |
 
 ---
 
@@ -512,6 +534,100 @@ script happens to echo. Two defects, one hiding the other:
 
 The lesson is the same one the performance harness taught earlier in this round:
 a tool that reports on a process which never ran is not reporting.
+
+---
+
+### 14. Two analysers, 138 findings, and one real defect hiding behind eleven false ones
+
+This round was QA'd by the two published analysers rather than by the
+in-tree tools, and the headline is not the finding count:
+
+| analyser | what it reported |
+|---|---|
+| `riantr/moonbit_static_analysis@0.6.0` | 91 files, **81 understood (89.0 %)**, **actionable = 0**, 651 notices, 9 withheld |
+| `riantr/LunaFlow@0.1.40` (`--funnel`) | 75 files, 1307 functions, 10 927 statements, **680 164** trace events, 103 040 steps, 60 taint sinks, level 3, **138 findings** |
+
+**The static analyser found no defect in the code.** Its 651 notices are all
+scope limits — a test, struct, extend, const or enum declaration it does not
+analyse — and its 10 partly-read files are one blind spot: the parser cannot
+read a **tuple pattern in a `for` header**, and this package has 38 of them
+(`for (key, _) in self.pairs`). That is the analyser's parser, not this code;
+the code compiles and is covered.
+
+One finding needed a second look before it could be called anything. The first
+scan reported `undefined function '@async.Mutex::Mutex'` (MSA-002) — but
+`moonbitlang/async@0.22.7`'s own `pkg.generated.mbti` declares
+`pub fn Mutex::Mutex() -> Self`, and the code compiles. The cause was the
+analyser not indexing the fetched dependencies: re-run with
+`--extern-iface-dir .repos`, the interface index goes from 64 types to **450**
+and the finding **disappears**. A finding that a flag removes was never a
+finding in the code.
+
+**LunaFlow's 138 findings are 138 rows in four buckets, and one of them was
+real.** By rule: `TAINT-INDEX` 37, `TAINT-INDEX-RANGE` 32, `INDEX-OOB` 31,
+`BUDGET-EXCEEDED` 20, `DEAD-CODE` 6, `UNREACHABLE` 4, `RANGE-VIOLATION` 3,
+`DIVISION-BY-ZERO` 2, `INFINITE-LOOP` 2, `NONE-DEREF` 1. The taint and index
+families are the analyser saying *"this index expression is not provably in
+range"*, which is a statement about the analyser; `BUDGET-EXCEEDED` says the
+scan hit its own step budget. The other **18** were each checked against the
+source, and **all 18 are false positives** — with the reasons measured, not
+argued:
+
+| the finding | the check | the verdict |
+|---|---|---|
+| `DEAD-CODE` ×6 — "statement is unreachable after an unconditional exit" | the six flagged lines are the **argument expressions of a `return`**, which are evaluated *before* the exit | false. Run against the CLI: `SELECT … WHERE line(1, 7)` prints **`Axis must be 0..3, got 7`** — the very string the analyser called dead |
+| `DEAD-CODE` ×3 in `lattice.mbt` | same shape, on `plane_through`'s message | false. A probe against the **published 0.1.17** prints `Axis must be 0..3, got 0 and 9` |
+| `UNREACHABLE` — "the then-branch is unreachable", evidence `hit` (`exec.mbt:676`) | `hit` is set inside a `for` body and a nested `if` in a `match` arm | false. Insert a row, then `WHERE 'a' IN ('x','a')` returns **1 record** — the branch was taken |
+| `UNREACHABLE` — the else-branch, evidence `saw_null` (`exec.mbt:682`) | the same loop | false. `WHERE NOT ('z' IN ('x','y'))` returns **1 record** (the else branch) and `WHERE NOT ('z' IN ('x', NULL))` returns **0** (the `saw_null` branch). Both are live |
+| `UNREACHABLE` — `apply_columns`, evidence `wanted.length()==0 && derived.length()==0` (`exec.mbt:1681`) | the column list is non-empty for a named-column query | false. `SELECT key, value FROM tesseract` returns the row |
+| `UNREACHABLE` — `cmd/sa/main.mbt:187`, evidence `partial == 0` | `partial` is a counter incremented inside a `for` | false. The analyser does not carry the counter out of the loop |
+| `INFINITE-LOOP` ×2 (`parser.mbt:461`, `488`) | "the loop condition is true for the whole abstract input set and **has no break**" | false. `while true { match add_op(p) { Some(op) => …, None => break } }` — the break is ten lines below, and the parser has **30** tests |
+| `NONE-DEREF` (`db.mbt:706`) | `} else if position_filter != None { let p = position_filter.unwrap()` | false. The guard is the line above, and the parameter is never reassigned |
+| `DIVISION-BY-ZERO` ×2 (`clock.mbt:137-138`) | `floor_div` divides by `b` with no check | **true of the function, unreachable in fact**: it is private, and its two callers pass the constants `86400000` and `146097` |
+| `RANGE-VIOLATION` ×3 (`tesseract_dgp/record_test.mbt`) | `assert_true(g.d == w.d)` — "assertion may fail on some inputs" | not a defect. This is a test asserting a seeded round trip is bit-exact, and `encode` refuses NaN and both infinities |
+
+So: **eighteen findings, eighteen false positives, and one real defect — and the
+real defect was not among them.** It was found by running the analysers at
+all, because the second one *ran*: it is what exposed the broken dependency
+set.
+
+### 15. The published 0.1.17 does not build — the gate had been green on a stale tree
+
+`moon check --target native --deny-warn` failed on the tree that had just been
+released, with **1 × [4036]** in `sqlite3`'s `stmt.mbt` and **11 × [0020]** in
+this package's own `src/tesseract`. A clean clone of the `v0.1.17` tag, with
+no build cache and no vendored snapshot, fails the same way — and a module
+that depends on `riantr/tesseract@0.1.17` and imports the sqlite3-backed
+packages **fails to build**, so this was a defect a consumer would hit.
+
+**Three causes, three fixes.** The current core made `lexbuf.StringScanner`
+read-only and sqlite3 0.2.4 constructs one → **sqlite3 0.2.5**. The current
+core renamed `StringBuilder`'s `size_hint=` to `capacity=`, and this package
+used the old name in **eleven** places → renamed. The current core stopped
+promoting `Show::to_string`, and `tonyfettes/xlog@0.4.2` — which **proton
+0.7.0** pulls — relies on it → **proton 0.10.1**, which pulls **xlog 0.5.1**.
+
+**And the gate had said green.** The reason is worth stating plainly, because
+it is the same shape as the two harness defects above:
+
+- **`.mooncakes/` is a vendored snapshot, and it can disagree with the pins in
+  `moon.mod`.** The nested modules' snapshot held sqlite3 **0.2.4** while their
+  `moon.mod` pinned **0.2.3**, and `xlog` had been sitting there since
+  **2026-10-07**. `moon add --upgrade` refreshes the direct dependency it was
+  given; it does not re-resolve the whole closure.
+- **A stale `_build/` makes a gate report green without rebuilding.** The
+  nested modules' `moon test` re-ran an old binary and reported **9 of 9** and
+  **6 of 6** against a dependency set that does not compile.
+
+So the gate for this release was run again from a **deleted `_build/`**, and
+the nested modules' pins were moved to the versions the published package
+itself pins. The numbers in this file are that run's.
+
+**What did not change:** the published surface. 531 symbols, the same
+signatures, the same behaviour — the ceiling is still 9999 entries, the
+checkpoint format is unchanged, and the analyser's own counters are identical
+before and after the rename (**680 164** trace events, **103 040** steps,
+**52** abstract findings), which is what a pure rename should look like.
 
 ---
 

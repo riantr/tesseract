@@ -108,7 +108,7 @@ way to write a cell directly.
 ## Install
 
 ```sh
-moon add riantr/tesseract@0.1.17
+moon add riantr/tesseract@0.1.18
 ```
 
 That is a **module** dependency, and it belongs in the consumer's `moon.mod`.
@@ -116,7 +116,7 @@ That is a **module** dependency, and it belongs in the consumer's `moon.mod`.
 
 ```toml
 import {
-  "riantr/tesseract@0.1.17",
+  "riantr/tesseract@0.1.18",
 }
 ```
 
@@ -136,7 +136,7 @@ a module and takes **no version at all**. A version in a `moon.pkg` import is
 not a newer spelling — it is an import the toolchain cannot find:
 
 ```
-Cannot find import 'riantr/tesseract/src/tesseract@0.1.17' in my/app/src/thing@0.1.0
+Cannot find import 'riantr/tesseract/src/tesseract@0.1.18' in my/app/src/thing@0.1.0
 ```
 
 The `src/` in the package path is part of the package's name, not a prefix the
@@ -147,7 +147,7 @@ paths — so `riantr/tesseract/src/tesseract_memory` is a package and
 alias, below.
 
 For the same reason there is no `@latest`: the version is parsed as semver, so
-`latest`, `^0.1.17`, `>=0.1.17`, `0.1` and `v0.1.17` are all rejected. A bare
+`latest`, `^0.1.18`, `>=0.1.18`, `0.1` and `v0.1.18` are all rejected. A bare
 `moon add riantr/tesseract` resolves the newest release and pins the concrete
 version it found — that is the "latest" this toolchain has.
 
@@ -172,11 +172,11 @@ package's symbols on under a name of its own.
 are the six executables in the same module — the command line, the file-backed
 store, the short-term memory, the durable memory, the scan database and the
 window. Registry entry:
-[mooncakes.io/docs/riantr/tesseract@0.1.17](https://mooncakes.io/docs/riantr/tesseract@0.1.17).
+[mooncakes.io/docs/riantr/tesseract@0.1.18](https://mooncakes.io/docs/riantr/tesseract@0.1.18).
 
 ### What the release was checked on
 
-`moon 0.1.20261102`, carrying `moonc v0.10.19+bee578715` — the toolchain every
+`moon 0.1.20261126`, carrying `moonc v1.0.0-rc1+3c0520448` — the toolchain every
 number in this file was measured on.
 
 The workflow installs the toolchain from the official install script, which
@@ -185,8 +185,68 @@ the toolchain this release was **verified** against, not a tested **minimum**: n
 older toolchain has been exercised here, and quoting a lower bound nobody ran
 would be a claim, not a fact.
 
+0.1.17 was measured on `moon 0.1.20261102`. Moving to 0.1.20261126 is what 0.1.18
+exists for, and it is not a cosmetic bump — see below.
+
 0.1.15 was measured on `moon 0.1.20261023`. Moving to 0.1.20261102 is what 0.1.16
 exists for, and it is not a cosmetic bump — see below.
+
+### What changed in 0.1.18
+
+**0.1.17 does not build on the current toolchain, and this release is that
+release made buildable again.** It is the same kind of defect 0.1.16 was: the
+published package was measured on one toolchain and the core moved under it.
+Here it is worse than a type error, because a **consumer** hits it too.
+
+Measured, not asserted. A clean clone of the `v0.1.17` tag, with no build
+cache and no vendored snapshot, fails `moon check --target wasm --deny-warn`
+with **1 × [4036]** and **11 × [0020]**, and a module that depends on
+`riantr/tesseract@0.1.17` and imports the sqlite3-backed packages fails to
+build with the same [4036]. Three causes, three fixes:
+
+- **The core made `lexbuf.StringScanner` read-only, and sqlite3 0.2.4 builds
+  one.** `sqlite3@0.2.4`'s `stmt.mbt` writes
+  `@lexbuf.StringScanner::{ data: sql, cursor: 0, }`, which the current core
+  refuses: *"Cannot create values of the read-only type"*. Fixed by moving to
+  **sqlite3 0.2.5**.
+- **The core renamed a `StringBuilder` argument, and this package used the old
+  name in eleven places.** `StringBuilder::StringBuilder(size_hint=…)` is
+  deprecated in favour of `capacity=`, and under `--deny-warn` a deprecation is
+  a failure. The eleven call sites are in `src/tesseract`'s `coords.mbt`,
+  `serialize.mbt` and `text.mbt`; they are a rename, and the behaviour is
+  unchanged — the analyser measured the same **680,164** trace events and
+  **103,040** steps before and after.
+- **A transitive dependency was left behind by the version bump.** `proton`
+  0.7.0 pulls `tonyfettes/xlog@0.4.2`, whose `Level.to_string()` the current
+  core no longer promotes: *"Type Level has no method to_string"*. Fixed by
+  moving to **proton 0.10.1**, which pulls **xlog 0.5.1**.
+
+Two smaller things came with them:
+
+- **`cmd/gui` imported `moonbitlang/core/json` and did not use it.** The
+  `@json` mentions in that package are in comments; the `ToJson`/`FromJson`
+  derives come from `@proton_contract`. The import is gone, because the
+  current toolchain reports an unused import as an error.
+- **The window's smoke suite picked its page by URL prefix, and proton 0.10.1
+  changed the scheme.** The page used to be served from a path under the
+  repository and is now served at `https://proton.localhost/index.html`. The
+  prefix stopped matching, the fallback picked a window that had not rendered
+  yet, and the suite died on its first DOM read. It now recognises the page by
+  its own markup — the element `#chips` — so it does not care what scheme or
+  path proton serves it under.
+
+**The gate has to be run against the tree that will ship, and this round found
+out what that means.** `.mooncakes/` is a vendored snapshot of the
+dependencies, and it can disagree with the pins in `moon.mod`: the nested
+modules' snapshot held sqlite3 **0.2.4** while their `moon.mod` pinned
+**0.2.3**. A stale `_build/` makes it worse — a `moon test` that reuses an old
+binary reports a pass without recompiling. The gate for this release was run
+again from a deleted `_build/`, and the numbers in this file are the ones that
+run produced.
+
+**Nothing about the published surface changed.** The same 531 symbols, the same
+signatures, the same behaviour: the ceiling of the durable memory is still
+**9999** entries, and the checkpoint format is unchanged.
 
 ### What changed in 0.1.17
 

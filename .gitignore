@@ -15,3 +15,8 @@ _coverage/
 # The logs a measurement run writes while it runs. They are output, not part
 # of the tree, and a gate run that leaves one behind must not stage it.
 *.log
+
+# The registry snapshots a tool materialises in the tree it is pointed at: the
+# `moonx` analysers fetch the analysed module's direct imports here. Output,
+# not part of the tree.
+.repos/

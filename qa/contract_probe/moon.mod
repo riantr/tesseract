@@ -21,6 +21,6 @@ description = "A probe of the published tesseract package's checkpoint format co
 
 import {
   "riantr/tesseract@0.1.17",
-  "moonbit-community/sqlite3@0.2.3",
-  "moonbitlang/x@0.5.6",
+  "moonbit-community/sqlite3@0.2.5",
+  "moonbitlang/x@0.5.9",
 }

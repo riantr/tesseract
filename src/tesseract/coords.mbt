@@ -327,7 +327,7 @@ pub fn all_coords(lat : Lattice) -> Array[Coords] {
 ///|
 /// Renders `(x,y,z,w)`, e.g. `(1,0,2,1)`.
 pub fn format_coords(c : Coords) -> String {
-  let b = StringBuilder::StringBuilder(size_hint=16)
+  let b = StringBuilder::StringBuilder(capacity=16)
   b.write_char('(')
   b.write_object(c.x)
   b.write_char(',')

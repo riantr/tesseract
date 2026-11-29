@@ -17,7 +17,7 @@
 /// it is copied whole: the halves are a character, and a value that went in
 /// as one has to come out as one.
 fn json_escape(s : String) -> String {
-  let b = StringBuilder::StringBuilder(size_hint=s.length() + 8)
+  let b = StringBuilder::StringBuilder(capacity=s.length() + 8)
   let mut i = 0
   while i < s.length() {
     let c = s.at(i).to_int()
@@ -266,7 +266,7 @@ pub fn import_tsr(db : Tesseract, text : String) -> Result[Int64, String] {
 /// therefore comes back as a newline — the JSON `.tsr` format is the lossless
 /// one.
 fn escape_markdown(s : String) -> String {
-  let b = StringBuilder::StringBuilder(size_hint=s.length())
+  let b = StringBuilder::StringBuilder(capacity=s.length())
   let mut i = 0
   while i < s.length() {
     let c = s.at(i).to_int()
@@ -300,7 +300,7 @@ fn escape_markdown(s : String) -> String {
 ///|
 /// Reverses `escape_markdown` for a single cell.
 fn unescape_markdown(s : String) -> String {
-  let b = StringBuilder::StringBuilder(size_hint=s.length())
+  let b = StringBuilder::StringBuilder(capacity=s.length())
   let mut i = 0
   while i < s.length() {
     let c = s.at(i).to_int()
@@ -346,7 +346,7 @@ fn unescape_markdown(s : String) -> String {
 /// which is produced by the same rule.
 fn split_markdown_row(line : String) -> Array[String] {
   let out : Array[String] = []
-  let current = StringBuilder::StringBuilder(size_hint=line.length())
+  let current = StringBuilder::StringBuilder(capacity=line.length())
   let mut i = 1
   while i < line.length() {
     let c = line.at(i).to_int()
@@ -568,7 +568,7 @@ pub fn import_markdown(db : Tesseract, text : String) -> Result[Int32, String] {
 /// inside the quotes would split the dump into two broken statements. The
 /// scheme is exactly what `sql.mbt`'s `unquote` reverses.
 fn escape_sql_literal(s : String) -> String {
-  let b = StringBuilder::StringBuilder(size_hint=s.length())
+  let b = StringBuilder::StringBuilder(capacity=s.length())
   let mut i = 0
   while i < s.length() {
     let c = s.at(i).to_int()
@@ -662,7 +662,7 @@ fn split_statements(text : String) -> Array[String] {
 /// wholesale: an export opens with a comment banner, so skipping it would drop
 /// the `CREATE DATABASE` that follows on later lines.
 fn strip_sql_comments(text : String) -> String {
-  let out = StringBuilder::StringBuilder(size_hint=text.length())
+  let out = StringBuilder::StringBuilder(capacity=text.length())
   let mut i = 0
   let mut in_quote = false
   let mut escape = false

@@ -71,6 +71,25 @@ holds at most **255 entries** — one cell for the header, one for each entry.
 > itself: a checkpoint is readable by any build whose largest side is at least
 > its own, and one on a larger lattice is refused by name. See `QA.md` §12.
 
+> **Amended in 0.1.18 — a rule this document never had, and it is the one that
+> would have caught what 0.1.17 shipped.** A published package is not a tree; it
+> is a tree **plus the dependency set it was measured against**, and both of
+> those move on their own. The core library renamed an argument, made a type
+> read-only and stopped promoting a trait method, and the pinned dependencies
+> stopped compiling — so 0.1.17 was published and, on the current toolchain, a
+> consumer could not build against it. The rule:
+>
+> 7. **The gate runs against what will ship, not against what is checked out.**
+>    The vendored dependency snapshot (`.mooncakes/`) can disagree with the pins
+>    in `moon.mod`, and a stale build directory makes `moon test` re-run an old
+>    binary and report a pass without recompiling. So: before a release, delete
+>    the build directory, and re-read the pins against the snapshot.
+>
+> The measurement that made this concrete is in `QA.md` §15: a clean clone of
+> the `v0.1.17` tag failed `moon check --target wasm --deny-warn`, and the
+> nested modules reported **9 of 9** against a dependency set that does not
+> compile.
+
 ---
 
 ## The four steps
