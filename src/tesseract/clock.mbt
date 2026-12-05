@@ -126,6 +126,8 @@ pub fn iso8601_ms(ms : Int64) -> String {
   b.to_string()
 }
 
+//@ requires b != 0;
+
 ///|
 /// Floor division, so a timestamp before the epoch splits into a negative day
 /// count and a positive time of day.
@@ -133,6 +135,13 @@ pub fn iso8601_ms(ms : Int64) -> String {
 /// MoonBit truncates integer division toward zero, like C, so `-1 / 86400000`
 /// is `0` and `-1 % 86400000` is `-1`. Left alone that renders the day before
 /// the epoch as day 0 at 23:59:59.999, which is a different instant.
+///
+/// The divisor is not zero, and the contract says so where a reader can check
+/// it: both callers here pass a constant (`86400000` and `146097`). A zero
+/// divisor is not a wrong answer a caller would notice and carry on from: on
+/// wasm it is a `RuntimeError: divide by zero`, and on native it takes the
+/// process down with it. So the precondition is stated rather than left to the
+/// two callers to remember.
 fn floor_div(a : Int64, b : Int64) -> Int64 {
   let q = a / b
   let r = a % b
@@ -156,8 +165,8 @@ pub struct CivilDate {
 ///
 /// The `719468` offset moves the year to 0000-03-01, which puts the leap day at
 /// the end of the era year and makes the rest of the conversion a pair of
-/// divisions. `era` is floor-divided by hand for the same negative-value reason
-/// as `floor_div` above.
+/// divisions. `era` goes through `floor_div` for the same negative-value
+/// reason.
 fn civil_from_days(z0 : Int64) -> CivilDate {
   let z = z0 + 719468L
   let era = floor_div(z, 146097L)

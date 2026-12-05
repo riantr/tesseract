@@ -338,28 +338,11 @@ fn handle_dot(db : @tesseract.Tesseract, line : String) -> Bool {
 
 ///|
 /// Occupancy and cursor readout.
+///
+/// The words and the numbers live in the library, because the persistence
+/// binary prints the same readout and the two had drifted apart.
 fn print_status(db : @tesseract.Tesseract) -> Unit {
-  let lat = @tesseract.Tesseract::lattice_of_db(db)
-  let s = @tesseract.Tesseract::status(db)
-  let here = @tesseract.coords_of(lat, s.current_position).unwrap()
-  out("database: " + s.db_name)
-  out(
-    "lattice : " +
-    @tesseract.lattice_shape_text(lat) +
-    " = " +
-    @tesseract.sudoku_line_count(lat).to_string() +
-    " lines, " +
-    (@tesseract.DIM * lat.side()).to_string() +
-    " slabs",
-  )
-  out("records : " + s.current_count.to_string())
-  out("digits  : " + s.digit_count.to_string())
-  out(
-    "cursor  : " +
-    s.current_position.to_string() +
-    " " +
-    @tesseract.format_coords(here),
-  )
+  out(@tesseract.status_text(db))
 }
 
 ///|
@@ -414,17 +397,9 @@ fn solve(db : @tesseract.Tesseract) -> Unit {
   let mut ok = 0
   let mut first_failure = ""
   while p <= lat.last_position() {
-    let b = StringBuilder::StringBuilder()
-    b.write_string("INSERT INTO tesseract (key, value, digit) VALUES ('cell_")
-    b.write_object(p)
-    b.write_string("', '{\"pos\": ")
-    b.write_object(p)
-    b.write_string("}', ")
-    b.write_object(digits[@tesseract.slot_of(p)])
-    b.write_string(") AT ")
-    b.write_object(p)
-    b.write_char(';')
-    let r = @tesseract.execute(db, b.to_string())
+    // The statement is the library's, so that the window's solve writes the
+    // same rows this one does. See `cell_insert_statement`.
+    let r = @tesseract.execute(db, @tesseract.cell_insert_statement(p, digits))
     if r.success {
       ok = ok + 1
     } else if first_failure == "" {
@@ -433,12 +408,7 @@ fn solve(db : @tesseract.Tesseract) -> Unit {
       // legitimately refused at some positions. Reporting only the count made
       // `placed 80 digits` look like a success.
       first_failure = " first refused at position " +
-        p.to_string() +
-        ": " +
-        r.error_code +
-        " (" +
-        r.error +
-        ")"
+        @tesseract.refusal_text(p, r.error_code, r.error)
     }
     p = p + 1L
   }

@@ -23,6 +23,8 @@ pub fn all_slabs(Lattice) -> Array[Array[Coords]]
 
 pub fn canonical_digits(Lattice) -> Array[Int64]
 
+pub fn cell_insert_statement(Int64, Array[Int64]) -> String
+
 pub fn cell_is_empty(GridCell) -> Bool
 
 pub fn char_at(String, Int32) -> (Char, Int32)
@@ -179,6 +181,8 @@ pub fn position_in_bounds(Lattice, Int64) -> Bool
 
 pub fn position_of(Lattice, Coords) -> Int64
 
+pub fn refusal_text(Int64, String, String) -> String
+
 pub fn render_lattice(Tesseract, Int64) -> String
 
 pub fn set_digit(Lattice, Array[Int64], Int64, Int64) -> Unit
@@ -200,6 +204,8 @@ pub fn split(String, String) -> Array[String]
 pub fn starts_ci(String, String) -> Bool
 
 pub fn starts_with(String, String) -> Bool
+
+pub fn status_text(Tesseract) -> String
 
 pub fn sudoku_line_count(Lattice) -> Int64
 

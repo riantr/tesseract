@@ -477,30 +477,14 @@ fn solve_response() -> RespView {
   let mut first_failure = ""
   let mut p = lat.first_position()
   while p <= lat.last_position() {
-    let b = StringBuilder::StringBuilder()
-    b.write_string("INSERT INTO tesseract (key, value, digit) VALUES ('cell_")
-    b.write_object(p)
-    b.write_string("', '{\"pos\": ")
-    b.write_object(p)
-    b.write_string("}', ")
-    // `digits` is indexed by array slot, and `slot_of` is the function that
-    // turns a 1-based position into one. It is not `p.to_int()` and it is not
-    // `slot_of(p - 1)`: both of those shift the answer by one cell.
-    b.write_object(digits[@tesseract.slot_of(p)])
-    b.write_string(") AT ")
-    b.write_object(p)
-    b.write_char(';')
-    let r = @tesseract.execute(db, b.to_string())
+    // The statement is the library's, so that this fills the lattice exactly
+    // the way the command line's `.solve` does.
+    let r = @tesseract.execute(db, @tesseract.cell_insert_statement(p, digits))
     if r.success {
       filled = filled + 1L
     } else if first_failure == "" {
       first_failure = " position " +
-        p.to_string() +
-        ": " +
-        r.error_code +
-        " (" +
-        r.error +
-        ")"
+        @tesseract.refusal_text(p, r.error_code, r.error)
     }
     p = p + 1L
   }

@@ -108,7 +108,7 @@ way to write a cell directly.
 ## Install
 
 ```sh
-moon add riantr/tesseract@0.1.18
+moon add riantr/tesseract@0.1.19
 ```
 
 That is a **module** dependency, and it belongs in the consumer's `moon.mod`.
@@ -116,7 +116,7 @@ That is a **module** dependency, and it belongs in the consumer's `moon.mod`.
 
 ```toml
 import {
-  "riantr/tesseract@0.1.18",
+  "riantr/tesseract@0.1.19",
 }
 ```
 
@@ -136,7 +136,7 @@ a module and takes **no version at all**. A version in a `moon.pkg` import is
 not a newer spelling — it is an import the toolchain cannot find:
 
 ```
-Cannot find import 'riantr/tesseract/src/tesseract@0.1.18' in my/app/src/thing@0.1.0
+Cannot find import 'riantr/tesseract/src/tesseract@0.1.19' in my/app/src/thing@0.1.0
 ```
 
 The `src/` in the package path is part of the package's name, not a prefix the
@@ -147,7 +147,7 @@ paths — so `riantr/tesseract/src/tesseract_memory` is a package and
 alias, below.
 
 For the same reason there is no `@latest`: the version is parsed as semver, so
-`latest`, `^0.1.18`, `>=0.1.18`, `0.1` and `v0.1.18` are all rejected. A bare
+`latest`, `^0.1.19`, `>=0.1.19`, `0.1` and `v0.1.19` are all rejected. A bare
 `moon add riantr/tesseract` resolves the newest release and pins the concrete
 version it found — that is the "latest" this toolchain has.
 
@@ -172,7 +172,7 @@ package's symbols on under a name of its own.
 are the six executables in the same module — the command line, the file-backed
 store, the short-term memory, the durable memory, the scan database and the
 window. Registry entry:
-[mooncakes.io/docs/riantr/tesseract@0.1.18](https://mooncakes.io/docs/riantr/tesseract@0.1.18).
+[mooncakes.io/docs/riantr/tesseract@0.1.19](https://mooncakes.io/docs/riantr/tesseract@0.1.19).
 
 ### What the release was checked on
 
@@ -190,6 +190,45 @@ exists for, and it is not a cosmetic bump — see below.
 
 0.1.15 was measured on `moon 0.1.20261023`. Moving to 0.1.20261102 is what 0.1.16
 exists for, and it is not a cosmetic bump — see below.
+
+### What changed in 0.1.19
+
+**Four new functions, one contract, one real parser defect, and the dependency set
+moved forward.** No signature changed and no symbol was removed, so a consumer
+compiling against 0.1.18 compiles unchanged against this.
+
+- **The dependency pins are current again**: `proton` and `proton_contract`
+  **0.10.1 → 0.11.1**, `x` **0.5.9 → 0.5.10**, `moonbit_doubleML`
+  **0.164.70 → 0.164.71**. `proton_cli` moves with the library, because the two
+  are version-keyed — a `proton_cli` older than the pinned `proton` cannot serve
+  the app (see [The window](#the-window)). Three transitive pins stay behind
+  (`lexer`, `uri`, `unicode`) and this package cannot move them: their pin
+  belongs to the package that depends on them.
+- **`floor_div` carries a contract**: `//@ requires b != 0;`. It is a fact a
+  reader can check — the function is private and both callers pass a constant —
+  and the analyser's deductive layer goes from *no verification conditions at
+  all* to **2 proved, 0 failed, 0 unknown**.
+- **`cmd/sa` had been reading the analyser's file headers wrong.** The binary
+  that stores a `moonbit_static_analysis` run in SQLite had unit tests over a
+  captured 0.4.0 scan and had never been fed a live one. 0.6.x appends
+  `unchecked=<n>` to a file header, the parser read every unrecognised field as
+  a bare count, and `unchecked=59` starts with a letter — so the count came back
+  as zero and **overwrote the `defects=` read one field earlier**. A file with
+  two defects was stored as a file with none. Fixed, with a test that was red
+  against the old parser.
+- **Four facts that were written twice are written once.** The statement that
+  fills a cell's closed-form digit, the occupancy readout, the description of a
+  refused cell, and the check on a memory session's options each existed in two
+  binaries; a second copy of a fact is a promise two copies have to keep.
+  Duplicated blocks **34 → 26**, duplicated lines **240 → 166**. The published
+  surface grows by exactly those four functions: **531 → 535** symbols.
+
+The verification that matters for a release is that the gate was run **from a
+deleted `_build/`** — the rule 0.1.18 added after a stale build cache reported a
+pass against a dependency set that does not compile. All sixteen steps are green
+on the new pins: `fmt`, four `check` targets under `--deny-warn`, **430 tests**,
+`build`, `typos`, **103** CLI smoke checks, **45** window checks, and the two
+nested modules at **9/9** and **6/6**.
 
 ### What changed in 0.1.18
 
@@ -1761,7 +1800,7 @@ The full plan and the measurements behind it are in `LOOP3.md`, `LOOP4.md`,
 
 ```sh
 moon check --target all     # type-check every backend
-moon test                   # 428 tests
+moon test                   # 430 tests
 moon fmt --check            # canonical formatting
 
 node cli-smoke.mjs          # the CLIs, as real processes (builds them first)

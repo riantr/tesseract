@@ -22,6 +22,34 @@ fn fresh() -> @tesseract.Tesseract {
 }
 
 ///|
+/// The readout's shape, in one place.
+///
+/// The readout used to be written out in two binaries, and two copies of a
+/// format are free to drift: one could gain a line the other did not have.
+/// It lives in the library now, and this is the one place that says what it
+/// looks like.
+test "the status readout names the database, the lattice, the counts and the cursor" {
+  let db = fresh()
+  let lat = @tesseract.Tesseract::lattice_of_db(db)
+  let text = @tesseract.status_text(db)
+  assert_true(text.contains("database: test"))
+  assert_true(text.contains("lattice : " + @tesseract.lattice_shape_text(lat)))
+  assert_true(text.contains("records : 0"))
+  assert_true(text.contains("digits  : 0"))
+  // The cursor's coordinates are printed when the cursor names a cell, and it
+  // does here: a fresh database starts at the first position.
+  let coords = @tesseract.coords_of(lat, lat.first_position()).unwrap()
+  assert_true(
+    text.contains(
+      "cursor  : " +
+      lat.first_position().to_string() +
+      " " +
+      @tesseract.format_coords(coords),
+    ),
+  )
+}
+
+///|
 /// The cells these tests address by number, named through the lattice.
 ///
 /// The four positions below are the ones whose *relationship* is what the

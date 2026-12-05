@@ -112,16 +112,6 @@ const WAIVERS = [
     why: "the lattice is the one the library built: lattice_of refuses side < 1 and so sets first_position = 1 and total = side^4 >= 1, so the first position is inside the lattice. Lattice's fields are private, so a caller cannot hand-build one that says otherwise",
   },
   {
-    file: "cmd/main/main.mbt",
-    needle: "let here = @tesseract.coords_of(lat, s.current_position).unwrap()",
-    why: "set_position refuses an out-of-range position, the cyclic advance is current % total + 1, and a delete resets the cursor to first_position, so the cursor is always inside the lattice the library built",
-  },
-  {
-    file: "cmd/persist/main.mbt",
-    needle: "let here = @tesseract.coords_of(lat, s.current_position).unwrap()",
-    why: "same cursor invariant as cmd/main",
-  },
-  {
     file: "src/tesseract/coords.mbt",
     needle: "Err(_) => abort(\"default_lattice: lattice_of(3) cannot fail\")",
     why: "lattice_of(3) cannot fail: its only refusals are side < 1 and side > MAX_SIDE, and 3 is neither",

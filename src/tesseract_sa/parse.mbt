@@ -247,8 +247,15 @@ fn parse_file_header(
       let pair = partial_extent(f)
       read_up_to = pair.0
       not_shown = pair.1
-    } else {
+    } else if !@tesseract.contains_ci(f, "=") {
       // 0.3.5 wrote a bare finding count here.
+      //
+      // A field that is a `key=value` pair is not that. 0.6.x added
+      // `unchecked=<n>` to the headers, between `notices=` and the path, and
+      // reading it as a count gave zero — which then **overwrote** the
+      // `defects=` read a field earlier. A file with two defects was stored as
+      // a file with none, and the per-file counts stopped adding up to the
+      // run's own `actionable`.
       defects = leading_count(f)
     }
     i = i + 1

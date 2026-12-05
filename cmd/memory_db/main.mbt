@@ -188,12 +188,11 @@ fn main {
     @tesseract_memory_cli.print_help(how_to_run())
     return
   }
-  match options.problem() {
-    Some(message) => {
-      @tesseract_memory_cli.warn(message)
-      return
-    }
-    None => ()
+  // The same check the in-process binary makes, and the same words: the layer
+  // holds it, so a person who typed a bad flag is told the same thing either
+  // way.
+  if !@tesseract_memory_cli.options_are_usable(options) {
+    return
   }
   // A durable memory without a file is not a durable memory: there would be
   // nothing to come back to.

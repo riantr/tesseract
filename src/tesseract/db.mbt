@@ -291,6 +291,49 @@ pub fn Tesseract::status(db : Tesseract) -> DBStatus {
 }
 
 ///|
+/// The occupancy and cursor readout, in the words the command line prints.
+///
+/// Two binaries print this — the plain one and the persistence one — and a
+/// third surface would print it too if it had a terminal. The words and the
+/// numbers were written out in both places, which is how a readout drifts: one
+/// copy gains a line, the other does not, and the two then describe the same
+/// database differently.
+///
+/// The persistence binary adds a line of its own after this one — the file the
+/// store came from — so that extra text stays in the binary that has it.
+///
+/// The cursor's coordinates are printed when the cursor names a cell and left
+/// off when it does not. The cursor is inside the lattice the library built —
+/// `set_position` refuses an out-of-range position, the cyclic advance wraps
+/// inside `total`, `set_side` rewinds it, and the journal restores the cells,
+/// the lattice and the cursor together — but a readout is not the place to
+/// trust that, and the two copies this replaces unwrapped.
+pub fn status_text(db : Tesseract) -> String {
+  let lat = Tesseract::lattice_of_db(db)
+  let s = Tesseract::status(db)
+  let cursor = match coords_of(lat, s.current_position) {
+    Some(c) => " " + format_coords(c)
+    None => ""
+  }
+  "database: " +
+  s.db_name +
+  "\nlattice : " +
+  lattice_shape_text(lat) +
+  " = " +
+  sudoku_line_count(lat).to_string() +
+  " lines, " +
+  (DIM * lat.side()).to_string() +
+  " slabs" +
+  "\nrecords : " +
+  s.current_count.to_string() +
+  "\ndigits  : " +
+  s.digit_count.to_string() +
+  "\ncursor  : " +
+  s.current_position.to_string() +
+  cursor
+}
+
+///|
 /// Records that a stored value was replaced in place.
 fn Tesseract::log_operation(
   db : Tesseract,

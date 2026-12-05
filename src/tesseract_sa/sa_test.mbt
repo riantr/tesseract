@@ -257,6 +257,35 @@ test "a finding line is taken apart and the stack under it is not" {
 }
 
 ///|
+/// The `unchecked=` field 0.6.x added to the file headers.
+///
+/// 0.6.x prints `FOUND <kind> defects=<n> notices=<n> unchecked=<n> <path>`.
+/// The parser read every field it did not recognise as a bare count, and
+/// `unchecked=59` is not a count: it starts with a letter, so the count came
+/// back as zero and **overwrote** the `defects=` that had been read a field
+/// earlier. A file with two defects was stored as a file with none, and the
+/// per-file counts stopped adding up to the run's own `actionable`.
+///
+/// A field that is a `key=value` pair is not the 0.3.5 bare count, so the
+/// fallback now only takes a field that carries no `=` at all.
+test "a 0.6.x header's `unchecked=` field does not overwrite the defect count" {
+  let script = "FOUND\t.mbt\tdefects=2\tnotices=7\tunchecked=59\t/tmp/b.mbt\n" +
+    "SUMMARY\tfiles=1\tparsed=1\tactionable=2\tnotices=7\tunreliable=0\twithheld=0\ttotal=9\n"
+  let report = match @tesseract_sa.parse(script) {
+    Ok(v) => v
+    Err(e) => abort("a 0.6.x-shaped scan did not parse: " + e)
+  }
+  assert_eq(report.file_results.length(), 1)
+  let f = report.file_results[0]
+  assert_eq(f.defects, 2)
+  assert_eq(f.notices, 7)
+  assert_eq(f.path, "/tmp/b.mbt")
+  // And the per-file count still adds up to the run's own total.
+  assert_eq(f.defects, report.actionable)
+  assert_eq(f.notices, report.notices)
+}
+
+///|
 test "a 0.3.5 scan still parses, because the database holds both" {
   // 0.3.5 wrote a bare count where 0.4.0 writes `defects=`/`notices=`, and had
   // no PARTIAL, BYKIND, partial_files or unreliable. Refusing it would mean a

@@ -160,6 +160,21 @@ pub fn format_record(r : Record) -> String {
 }
 
 ///|
+/// How one refused cell is described: where it was, and what the store said.
+///
+/// The command line and the window both fill the lattice, and both have to say
+/// the same thing about a cell the store refused. The shape of that sentence
+/// was written out in both, which made it two copies of one fact. It is built
+/// here, once.
+pub fn refusal_text(
+  position : Int64,
+  error_code : String,
+  error : String,
+) -> String {
+  position.to_string() + ": " + error_code + " (" + error + ")"
+}
+
+///|
 /// Renders a response the way the C# view model rendered it into its output box.
 pub fn format_response(r : DBResponse) -> String {
   let b = StringBuilder::StringBuilder()

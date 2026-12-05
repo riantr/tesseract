@@ -7,5 +7,5 @@ description = "A property fuzz of the published tesseract package."
 import {
   "riantr/tesseract@0.1.18",
   "moonbit-community/sqlite3@0.2.5",
-  "moonbitlang/x@0.5.9",
+  "moonbitlang/x@0.5.10",
 }

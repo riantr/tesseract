@@ -90,6 +90,33 @@ holds at most **255 entries** — one cell for the header, one for each entry.
 > nested modules reported **9 of 9** against a dependency set that does not
 > compile.
 
+> **Amended in 0.1.19 — rule 7 does not cover the tool, and it should.** Rule 7
+> says the gate runs against what will ship. What it does not say is that **the
+> instrument has to be pinned too**. The previous round measured
+> `moonbit_static_analysis@0.6.0` and `LunaFlow@0.1.40`; this round asked
+> `@latest` again and got **0.6.1** and **0.1.41**. The same tree, the same
+> 680 164 trace events, and LunaFlow's finding count went **138 → 86** because
+> 0.1.41 dropped a whole finding family. Both rounds' numbers were honest; they
+> were honest about **different tools**.
+>
+> 8. **A peer tool is recorded by version, and its index is rebuilt, not
+>    inherited.** `@latest` is not a pin: two rounds of the same tree under
+>    `@latest` produced two different sets of numbers, and a number nobody can
+>    reproduce is not a measurement. The previous round's static-analysis run
+>    also used a **stale interface index** that held proton 0.7.0 and sqlite3
+>    0.2.4 while `moon.mod` had moved on — so "MSA-002 is a false positive" was
+>    true, but it had been re-checked on a snapshot rather than on the pins.
+>    Rebuild the index from the current pins before trusting a finding again.
+>
+> And one thing rule 7 misled this round into assuming, worth writing down
+> because it is the opposite failure: a **contract** can make a finding's
+> status change without making the code change. `floor_div` now carries
+> `//@ requires b != 0;` and the deductive layer discharges it — **2 VCs
+> proved** — while the abstract-interpretation layer still reports
+> `DIVISION-BY-ZERO` on the same two lines, because it does not read contracts.
+> Reporting only the proved number would have been a half-truth of exactly the
+> kind rule 7 exists to prevent.
+
 ---
 
 ## The four steps

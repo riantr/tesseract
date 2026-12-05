@@ -88,28 +88,12 @@ fn print_help() -> Unit {
 }
 
 ///|
+/// The occupancy readout, plus the file the store came from.
+///
+/// The readout itself is the library's, because the plain command line prints
+/// the same one and the two had drifted apart.
 fn print_status(db : @tesseract.Tesseract) -> Unit {
-  let lat = @tesseract.Tesseract::lattice_of_db(db)
-  let s = @tesseract.Tesseract::status(db)
-  let here = @tesseract.coords_of(lat, s.current_position).unwrap()
-  out("database: " + s.db_name)
-  out(
-    "lattice : " +
-    @tesseract.lattice_shape_text(lat) +
-    " = " +
-    @tesseract.sudoku_line_count(lat).to_string() +
-    " lines, " +
-    (@tesseract.DIM * lat.side()).to_string() +
-    " slabs",
-  )
-  out("records : " + s.current_count.to_string())
-  out("digits  : " + s.digit_count.to_string())
-  out(
-    "cursor  : " +
-    s.current_position.to_string() +
-    " " +
-    @tesseract.format_coords(here),
-  )
+  out(@tesseract.status_text(db))
   if cli.opened != "" {
     out("file    : " + cli.opened)
   }

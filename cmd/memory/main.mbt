@@ -83,13 +83,10 @@ fn main {
   // A capacity of zero or less cannot be honoured, and a negative budget
   // would read as the one value that means no limit at all. The library
   // replaces a setting it cannot use, but a person who typed a flag deserves
-  // to be told, not to be given a different memory than they asked for.
-  match options.problem() {
-    Some(message) => {
-      @tesseract_memory_cli.warn(message)
-      return
-    }
-    None => ()
+  // to be told, not to be given a different memory than they asked for. The
+  // check is the layer's, so both memory binaries say the same thing.
+  if !@tesseract_memory_cli.options_are_usable(options) {
+    return
   }
   // This binary keeps its memory in the process. A file is the other
   // binary's business, and it is a business that needs a different build:

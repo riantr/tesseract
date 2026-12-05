@@ -81,6 +81,35 @@ pub fn canonical_digits(lat : Lattice) -> Array[Int64] {
 }
 
 ///|
+/// The `INSERT` that writes one cell's closed-form digit into the store.
+///
+/// The command line's `.solve` and the window's solve fill the lattice the
+/// same way, and they have to: a window that disagreed with the command line
+/// would show a different database from the one the command line wrote. The
+/// statement was written out in both, which made that agreement a promise two
+/// copies of it had to keep. It is built here, once, so it is a fact about the
+/// code instead.
+///
+/// `digits` is the array [`canonical_digits`] returns, and `p` the 1-based
+/// position of the cell being filled. `digits` is indexed by array slot, and
+/// `slot_of` is the function that turns a 1-based position into one. It is not
+/// `p.to_int()` and it is not `slot_of(p - 1)`: both of those shift the answer
+/// by one cell.
+pub fn cell_insert_statement(p : Int64, digits : Array[Int64]) -> String {
+  let b = StringBuilder::StringBuilder()
+  b.write_string("INSERT INTO tesseract (key, value, digit) VALUES ('cell_")
+  b.write_object(p)
+  b.write_string("', '{\"pos\": ")
+  b.write_object(p)
+  b.write_string("}', ")
+  b.write_object(digits[slot_of(p)])
+  b.write_string(") AT ")
+  b.write_object(p)
+  b.write_char(';')
+  b.to_string()
+}
+
+///|
 /// Line violations in `d`, as human-readable strings.
 ///
 /// Reports one message per offending line. An empty result means every

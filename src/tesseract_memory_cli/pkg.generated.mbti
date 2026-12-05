@@ -12,6 +12,8 @@ pub fn demo(@tesseract_memory.Memory) -> Unit
 
 pub fn is_demo(String) -> Bool
 
+pub fn options_are_usable(Options) -> Bool
+
 pub fn out(String) -> Unit
 
 pub fn parse_session(ArrayView[String]) -> (Options, Array[String])

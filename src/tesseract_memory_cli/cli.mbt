@@ -77,6 +77,23 @@ pub fn Options::problem(self : Options) -> String? {
 }
 
 ///|
+/// Whether these options can be honoured, saying why when they cannot.
+///
+/// The two memory binaries ask the same question and used to answer it in the
+/// same words, written out twice. A person who typed a bad flag should be told
+/// the same thing whichever binary they typed it into, so the question and the
+/// answer live here.
+pub fn options_are_usable(options : Options) -> Bool {
+  match options.problem() {
+    Some(message) => {
+      warn(message)
+      false
+    }
+    None => true
+  }
+}
+
+///|
 /// How the binary that opened this layer is run.
 ///
 /// The help says how to run the binary, and the binaries are run differently:

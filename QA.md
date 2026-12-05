@@ -1,16 +1,28 @@
 # QA — a deep sweep across eighteen dimensions
 
-Measured against the tree that ships as **v0.1.18** — the release that makes the
-published 0.1.17 build again on the current toolchain. Every number below was produced by a tool in `qa/`, and every tool
+Measured against the tree that ships as **v0.1.19** — the release that moves the
+dependency set forward again, gives the division obligation a contract the
+prover can discharge, and fixes a parser that had never been run against the
+tool it parses. Every number below was produced by a tool in `qa/`, and every tool
 prints where its number came from. A number that could not be measured says so
 instead of carrying an estimate.
 
 **This round was QA'd by the two published analysers** —
-`riantr/moonbit_static_analysis@0.6.0` and `riantr/LunaFlow@0.1.40` — and the
-verdict they produced is the one in §14 and §15 below: **no defect in the code**,
-**eighteen findings all checked and all false**, and **one real defect that the
-analysers' second run exposed**: the published 0.1.17 does not build on the
-current toolchain, and a consumer hits it.
+`riantr/moonbit_static_analysis@0.6.1` and `riantr/LunaFlow@0.1.41` — and the
+verdict they produced is the one in §16: **no defect in the code** (86 findings,
+18 of them checkable and all 18 still false), **two verification conditions
+proved** where the previous round could prove none, and **one real defect**,
+which was not in the code: `cmd/sa`, the CLI that stores a static-analysis run,
+had never been run against a live scan, and it had been reading the analyser's
+file headers wrong since the analyser changed its grammar.
+
+**Both analysers moved between the two rounds**, and that is a fact about the
+record rather than about the code: `@latest` is not a pin. The previous round
+measured `moonbit_static_analysis@0.6.0` and `LunaFlow@0.1.40`; this round
+measured **0.6.1** and **0.1.41**, and the same tree gives a different set of
+numbers — LunaFlow's findings go from 138 to 86 because 0.1.41 dropped a whole
+finding family. A peer analyser has to be recorded **by version**, or the next
+round cannot compare with this one.
 
 The sweep that found the defects ran against 0.1.13. This round **acted on what it
 found**: the findings that were defects are fixed, the findings that were questions
@@ -79,24 +91,24 @@ license should not change what a consumer's code has to compile against.
 
 | # | dimension | the number | the tool |
 |---|---|---|---|
-| 1 | **SAST** | 71 files / 14 packages, **0 errors, 0 warnings**; 17 `unwrap`s classified as 8 guarded, 4 bounded, 5 waived, **0 unproven**; **0** SQL concatenations; 106 `Int64`→`Int` narrowings measured | `node qa/sast.mjs` |
+| 1 | **SAST** | 71 files / 14 packages, **0 errors, 0 warnings**; 15 `unwrap`s classified as 8 guarded, 4 bounded, 3 waived, **0 unproven**; **0** SQL concatenations; 107 `Int64`→`Int` narrowings measured | `node qa/sast.mjs` |
 | 2 | **DAST** | **119** hostile argv vectors against 5 binaries; **104** deliverable, all refused cleanly; 15 undeliverable (the OS command-line limit); **0 crashes, 0 hangs** | `node qa/dast.mjs` |
-| 3 | **Dependency / SCA** | **14** modules in the closure, **6** direct pins, every pin current; 0 yanked; vendored SQLite **3.49.1** against upstream 3.54.1; **4** NVD advisories, **0** reachable; **1** transitive gap left | `node qa/deps.mjs` |
-| 4 | **Unit** | **428 tests, 428 passed, 0 failed**, on 4 check targets under `--deny-warn` | `moon test --target wasm --deny-warn` |
+| 3 | **Dependency / SCA** | **22** modules in the closure, **6** direct pins, every direct pin current — **four of them moved this round** (proton **0.11.1**, proton_contract **0.11.1**, x **0.5.10**, doubleML **0.164.71**); 0 yanked; vendored SQLite **3.49.1** against upstream 3.54.1; **14** NVD advisories, **0** reachable; **3** transitive pins behind and not movable here — the pin belongs to the package that depends on them | `node qa/deps.mjs` |
+| 4 | **Unit** | **430 tests, 430 passed, 0 failed**, on 4 check targets under `--deny-warn` — **from a deleted `_build/`**; the two nested modules pass **9/9** and **6/6** on `native` | `moon test --target wasm --deny-warn` |
 | 5 | **Integration** | **22** production edges across 14 packages (+1 test-only); **11** crossed by an in-tree test that names the other package; **11** covered only from outside the package | `node qa/integration.mjs` |
-| 6 | **API** | **531** public symbols (62 types, 171 fns, 291 methods, 7 consts); naming **100 %** conformant; **0 findings** (75 in the 0.1.13 sweep); **54** symbols attributed to the `#derive` clause that generates them | `node qa/api.mjs` |
-| 7 | **Contract** | **531** symbols in the working tree against the published 0.1.18: **0** published symbols missing locally and **0** local symbols missing from the published index — the published surface and this tree are the same 531 symbols; the published package's own interface files **15 identical, 0 differing** — the published `pkg.generated.mbti` files are byte-identical to the tree's; every published accessor **returns the number the contract names**; the probe of the published artifact: **9 tests, 9 passed**; **12** error codes, **12/12** documented and **12/12** asserted on the code; **0** findings in the working tree, **3** in the published artifact (the registry's index naming `cmd/*` types), **0** in the drift, **0** checks skipped | `node qa/contract.mjs` |
-| 8 | **Component** | **8** library packages, coverage from **15.6 %** to **98.5 %**; **0** API findings across the module's packages | `node qa/api.mjs`, `node qa/coverage.mjs` |
+| 6 | **API** | **535** public symbols (62 types, 175 fns, 291 methods, 7 consts); naming **100 %** conformant; **0 findings** (75 in the 0.1.13 sweep); **54** symbols attributed to the `#derive` clause that generates them | `node qa/api.mjs` |
+| 7 | **Contract** | **535** symbols in the working tree against the published 0.1.18: **0** working-tree defects, and **6 drift findings** — 2 symbols this round adds (`status_text`, `options_are_usable`) and 2 interface files that differ because of them (**531 → 535**); the probe of the published artifact: **9 tests, 9 passed**; **12** error codes, **12/12** documented and **12/12** asserted on the code; **3** published-artifact findings (the registry's index naming `cmd/*` types); **0** checks skipped | `node qa/contract.mjs` |
+| 8 | **Component** | **8** library packages, coverage from **15.4 %** (`tesseract_memory_cli`) to **97.4 %** (`tesseract_sqlite`); **0** API findings across the module's packages | `node qa/api.mjs`, `node qa/coverage.mjs` |
 | 9 | **Gherkin** | **7** features, **54** scenarios, **222** steps, **54/54** pass | `node qa/gherkin.mjs` |
-| 10 | **E2E** | **72** commands across **5** CLIs mapped onto **4** layers; **0** exercised by no layer; **5** exercised only by the unit suite | `node qa/e2e.mjs` |
-| 11 | **Coverage** | whole module **3484/4966 = 70.2 %**; libraries **3484/4423 = 78.8 %**; binaries **0/543** | `moon coverage analyze -- -f cobertura`, `node qa/coverage.mjs` |
+| 10 | **E2E** | **72** commands across **5** CLIs mapped onto **4** layers; **0** exercised by no layer; **5** exercised only by the unit suite; `cmd/sa` is now **driven live** against a real analyst run, which is what found §16's defect | `node qa/e2e.mjs` |
+| 11 | **Coverage** | whole module **3531/5003 = 70.6 %**; libraries **3531/4498 = 78.5 %**; binaries **0/505** | `moon coverage analyze -- -f cobertura`, `node qa/coverage.mjs` |
 | 12 | **Fuzz** | **6** properties × **3000** rounds ≈ **18,000** hostile statements, all pass, error vocabulary closed | `cd qa/fuzz && moon test --target native` |
-| 13 | **Performance** | index rebuild exponent **0.68**, lookup **0.70**; the index's own share **0.27 ms/entry** against the store's **1.51 ms/entry**; checkpoint write **0.22**, size **0.52**; lattice cost **1.10**; opening the store **0.83** | `node qa/perf.mjs` |
-| 14 | **Load** | the durable store over 50 → 400 puts: exponent **1.15** — the cost of a put grows with the store; per-put **7.68 → 14.76 ms** (ratio 1.92×), the range now reaching past the old 255 ceiling. A command against a store of N entries costs one whole checkpoint write: **55 ms** at 50, **95 ms** at 255, **602 ms** at 1000 — the price of the new ceiling. The SQL store's own statements sit below the log clock's resolution (ratio 1.00×, **not resolved**) | `node qa/perf.mjs` |
-| 15 | **Duplicate code** | **34** duplicated blocks / **240** duplicated lines over 71 files (28 blocks in library code, 6 in tests) | `node qa/dup.mjs` |
+| 13 | **Performance** | index rebuild exponent **0.59**, lookup **0.57**; the index's own share **0.30 ms/entry** against the store's **1.40 ms/entry**; checkpoint write **0.14**, size **0.52**; lattice cost **1.04**; opening the store **0.79** | `node qa/perf.mjs` |
+| 14 | **Load** | the durable store over 50 → 400 puts: exponent **1.08** — the cost of a put grows with the store; per-put **7.46 → 12.73 ms** (ratio 1.71×), the range now reaching past the old 255 ceiling. A command against a store of N entries costs one whole checkpoint write: **70 ms** at 50, **111 ms** at 255, **646 ms** at 1000 — the price of the new ceiling. The SQL store's own statements sit below the log clock's resolution (ratio 1.00×, **not resolved**) | `node qa/perf.mjs` |
+| 15 | **Duplicate code** | **26** duplicated blocks / **166** duplicated lines over 71 files (20 blocks in library code, 6 in tests) — four of the library blocks were a fact written out twice, and are now one fact (§16) | `node qa/dup.mjs` |
 | 16 | **Metrics** | this table; and the defects below, with the proof that each one was real | — |
-| 17 | **Peer static analysis** | `moonbit_static_analysis@0.6.0`: 91 files, **81 understood (89.0 %)**, **actionable = 0**; 651 notices, all scope limits; **9** withheld; the 10 partly-read files are one parser blind spot — a **tuple pattern in a `for` header**, of which this package has 38 | `moonx riantr/moonbit_static_analysis@latest . --extern-iface-dir .repos` |
-| 18 | **Peer trace analysis** | `LunaFlow@0.1.40 --funnel`: 75 files, 1307 functions, 10 927 statements, **680 164** trace events, 103 040 steps, 60 taint sinks, level 3, **138** findings — of which **18** were checkable and **all 18 are false positives**, each refuted by running the code (see §14) | `moonx riantr/LunaFlow@latest . --funnel` |
+| 17 | **Peer static analysis** | `moonbit_static_analysis@0.6.1`: 91 files, **81 understood (89.0 %)**, **actionable = 0**; 651 notices, all scope limits; **9** withheld; the 10 partly-read files are one parser blind spot — a **tuple pattern in a `for` header**, of which this package has 38 — and the interface index was rebuilt from the **current** pins this time, not from a stale snapshot | `moonx riantr/moonbit_static_analysis@latest . --extern-iface-dir .repos` |
+| 18 | **Peer trace analysis** | `LunaFlow@0.1.41 --funnel`: 75 files, 1307 functions, 10 927 statements, **680 164** trace events, 103 040 steps, 8 taint sinks, level 3, **86** findings — of which **18** were checkable and **all 18 are false positives**, each refuted by running the code (see §14) — and the L3 layer now reports **2 VCs proved, 0 failed, 0 unknown**, where it reported none at all | `moonx riantr/LunaFlow@latest . --funnel` |
 
 ---
 
@@ -648,6 +660,154 @@ published 0.1.18 again. A corpus of hostile inputs is worth nothing if the
 corpus itself does not compile; that is the fourth time in this record that a
 check was reporting on something that was not the thing it claimed to check.
 
+### 16. The CLI that had never been run, and the contract the prover could discharge
+
+#### The analysers moved, and the record has to move with them
+
+`@latest` is not a pin. The previous round measured `moonbit_static_analysis@0.6.0`
+and `LunaFlow@0.1.40`; this round measured **0.6.1** and **0.1.41**, and **the same
+tree gives a different set of numbers**:
+
+| | 0.1.40 / 0.6.0 | 0.1.41 / 0.6.1 |
+|---|---:|---:|
+| LunaFlow findings | 138 | **86** |
+| taint sinks | 60 | **8** |
+| functions the analyser escalated for a contract | 60 | **44** |
+| files · functions · statements | 75 · 1307 · 10 927 | 75 · 1307 · 10 927 |
+| trace events · steps | 680 164 · 103 040 | 680 164 · 103 040 |
+
+The trace is **byte-for-byte the same**, so the analyser's *model* of the code did
+not change — its *rules* did: 0.1.41 dropped the `TAINT-INDEX-RANGE` family (32
+findings) and halved `TAINT-INDEX` (37 → 17). **A peer analyser has to be recorded
+by version, or the next round cannot compare with this one.**
+
+The static analyser's interface index was rebuilt from the **current** pins this
+time — the previous round's index was a stale snapshot holding proton 0.7.0 and
+sqlite3 0.2.4 while `moon.mod` had moved on. On the fresh index the interface
+count is **450 types** (64 without the dependency index) and the `MSA-002`
+undefined-function finding is **still absent**, which re-checks the previous
+round's conclusion on current ground rather than on a snapshot.
+
+#### A contract, and the two obligations it discharged
+
+`floor_div` in `src/tesseract/clock.mbt` now carries `//@ requires b != 0;`. The
+L3 deductive layer went from **nothing** to:
+
+| metric | before | now |
+|---|---:|---:|
+| functions with a contract | 0 | **1** |
+| VCs proved | 0 | **2** |
+| VCs failed | 0 | **0** |
+| VCs unknown | 0 | **0** |
+
+Both are `div-nonzero` verification conditions, at `clock.mbt:145` and `:146` —
+the `/` and the `%`. The obligation was already true: the function is private
+and its two callers pass the constants `86400000` and `146097`. The contract
+states it where a reader can check it.
+
+**The same two lines still carry `DIVISION-BY-ZERO` in the finding layer**, and
+that is not a contradiction: the deductive layer reads `//@ requires`, the
+abstract-interpretation layer does not. "The divisor may be zero" (without the
+contract) and "b != 0 is proved" (with it) are two honest readings of the same
+code, and the record says both.
+
+**And the limit of that, which is why 31 index contracts were *not* written.** The
+prover takes facts only from a function's own `requires`; its interval domain
+absorbs a comparison only between a **name** and a **literal**; and
+`arr.length()` is never a literal. So `i < arr.length()` can never be derived
+from any contract, and every one of the 31 `INDEX-OOB` obligations stays
+`unknown` whatever the contract says. A contract the prover cannot use would have
+made the report look fuller without making the code any safer — and a false
+contract is a silent lie, because the analyser does not check call sites and
+nobody else would notice.
+
+What a zero divisor actually does was measured rather than asserted: on **wasm**
+it is `RuntimeError: divide by zero` and the process exits 1; on **native** the
+process dies with `STATUS_INTEGER_DIVIDE_BY_ZERO` (`0xC0000094`) without
+flushing its output. It is not a wrong answer a caller carries on from.
+
+#### The CLI that had never been run
+
+`cmd/sa` — the binary that puts a `moonbit_static_analysis` run into a SQLite
+database — had unit tests over a **captured 0.4.0 scan** and had never been fed a
+live one. The end-to-end map listed `cmd/sa unparsed` as exercised by the unit
+suite only.
+
+Feeding it this round's real 0.6.1 scan found a **real defect**. 0.6.x prints
+`FOUND <kind> defects=<n> notices=<n> unchecked=<n> <path>`. The parser read
+every field it did not recognise as a bare count — the 0.3.5 shape — and
+`unchecked=59` is not a count: it starts with a letter, so the count came back as
+zero and **overwrote the `defects=` read a field earlier**. A file with two
+defects was stored as a file with none. The run-level counters were right — they
+come from the analyser's own `SUMMARY` — but the per-file rows, the `files`
+listing and the stored database carried the wrong number.
+
+The fix is one line of intent: the bare-count fallback now only takes a field
+that carries no `=` at all. The test was written **before** the fix and was red
+against it — `0 != 2` — and is green after.
+
+The cross-check is the point of running the thing at all: `cmd/sa`'s own numbers
+now reproduce the analyser's `SUMMARY` line exactly — files 91, parsed 81
+(89.0 %), partial 10, actionable 0, notices 651, unreliable 79, withheld 9,
+total 730 — and its `unparsed` groups reproduce the analyser's `NOTPARSE`
+groups: the same 2× "unexpected token `,`" and 8× "expected loop variable", with
+the same example files.
+
+#### The duplication that was a promise two copies had to keep
+
+`qa/dup.mjs` reported **34 blocks / 240 lines**. Eight were in library code, and
+four of them were one *fact* written out twice:
+
+| the fact | the copies | where it lives now |
+|---|---|---|
+| the `INSERT` that writes one cell's closed-form digit | `cmd/main`'s `.solve` and the window's solve | `cell_insert_statement` |
+| the occupancy and cursor readout | `cmd/main` and `cmd/persist` | `status_text` |
+| how a refused cell is described | the same two solves | `refusal_text` |
+| whether a memory session's options are usable | `cmd/memory` and `cmd/memory_db` | `options_are_usable` |
+
+The window's own comment claimed that the two solves agree "cell for cell" — a
+claim that two copies of one statement had to keep. It is now a fact about the
+code. **34 → 26 blocks, 240 → 166 lines.**
+
+**And the refactor found a latent panic.** The readout unwrapped
+`coords_of(cursor)`. Moving it into the library put it under the SAST rule that
+an unwrap needs a local check or a stated invariant, and the two waivers that had
+covered the two copies named a reason about the *cursor* rather than about the
+*readout*. The readout no longer unwraps: it prints the cursor's coordinates
+when the position names a cell and leaves them off when it does not. The number
+of established unwraps falls from **17 to 15** (8 guarded, 4 bounded, 3 waived,
+**0 unproven**), and the two waivers are gone.
+
+The **26** blocks that are left were reviewed and kept, each with a reason:
+`Memory::put_with_ttl` and `Scope::put_with_ttl` are two types with the same
+operation, which is deliberate API symmetry; the `ScanReport` field list cannot
+drift silently because the compiler refuses a missing field; the optional-stamp
+idiom is two lines; and the argv handling between `cmd/main` and `cmd/persist`
+covers different commands, with no shared CLI package for the SQL binaries —
+making one for a single helper would be a bigger change than the duplication it
+removes.
+
+#### The dependency set, and the three pins that cannot move here
+
+Four direct pins moved: **proton 0.10.1 → 0.11.1**, **proton_contract 0.10.1 →
+0.11.1**, **x 0.5.9 → 0.5.10**, **doubleML 0.164.70 → 0.164.71**. `proton_cli`
+went with them (0.11.1), because the library and the CLI are version-keyed.
+
+Three transitive pins are still behind — `lexer` 0.4.4 → 0.4.5, `uri` 0.1.2 →
+0.1.3, `unicode` 0.6.0 → 0.8.1 — and **cannot be moved from here**: the pin
+belongs to the package that depends on them, which is what `qa/deps.mjs` says in
+its own words when it exits 1. The closure grew from 14 modules to 22, because
+proton 0.11.1 pulls more of its own family than 0.10.1 did; every one of them is
+current.
+
+#### The published surface grows by four, and nothing else moves
+
+**531 → 535** public symbols: 62 types, **175** fns (was 171), 291 methods, 7
+consts. Four new functions — `cell_insert_statement`, `status_text`,
+`refusal_text`, `options_are_usable` — and **no signature moved, no name
+changed**. The four were added because a second copy of a fact is a promise two
+copies have to keep, and the fix is one function rather than a convention.
+
 ---
 
 ## What the 0.1.13 sweep found, and what this round closed
@@ -852,29 +1012,51 @@ accessor of the two opaque value types returns the number the contract names.
   published package's interface files are byte-identical to the tree's. The 3
   `LOW` findings against the published artifact are about the registry's index,
   not about the module's code, and every re-publish reproduces them.
+  **0.1.19 itself is not covered by any of this yet** — the probe pinned 0.1.18
+  until the release exists, because a probe of a published artifact cannot pass
+  before the artifact does.
 - **The two analysers' verdicts are about the code, not about the release.**
-  `moonbit_static_analysis` reports `actionable = 0` and LunaFlow's 138
+  `moonbit_static_analysis` reports `actionable = 0` and LunaFlow's 86
   findings are 18 checkable ones that are all false positives — but neither
   tool compiles a package, checks a dependency set, or opens a consumer's
   build. The defect that made 0.1.17 unusable was found by *running* them,
   and it would have been found by any build: a tool that reports on the code
   is not a tool that reports on what will ship.
+- **A contract does not make the analyser's finding go away, and both readings
+  are recorded.** `floor_div` now has a `//@ requires b != 0;` the deductive
+  layer discharges, and the abstract-interpretation layer still reports
+  `DIVISION-BY-ZERO` on the same two lines because it does not read contracts.
+  Saying only "2 VCs proved" would overstate what changed.
+- **31 index obligations are still `unknown`, and no contract can change that.**
+  The prover's facts come only from a function's own `requires`, and its
+  interval domain absorbs only a comparison between a **name** and a
+  **literal** — `arr.length()` is neither, so `i < arr.length()` is not
+  derivable from any contract. This is a limit of the tool, recorded as one, and
+  the guards in the code were not rewritten to please it.
+- **`cmd/sa`'s fix was measured against one real scan and one synthetic one.**
+  It reproduces the analyser's `SUMMARY` line and its `NOTPARSE` groups exactly;
+  it has not been run against a 0.3.5 or 0.4.0 scan since the fix, though the
+  unit suite still covers both grammars and stayed red-when-red / green-when-green.
 - **Coverage of `cmd/` is 0 %.** The binaries have no in-process tests; they
   are driven as processes by `cli-smoke.mjs` (**103** checks) and `gui-smoke.mjs`
   (**45** checks), and the line-coverage tool cannot see that.
   `src/tesseract_memory_cli` was the same — 0 %, covered only from outside the
-  package — and is now at **15.6 %** because it has a test file of its own.
-  15.6 % is not good coverage; it is the difference between none and some.
+  package — and is now at **15.4 %** because it has a test file of its own.
+  15.4 % is not good coverage; it is the difference between none and some. This
+  round moved one `options_are_usable` there and added no tests to it, which is
+  the one place this round's refactor made coverage thinner rather than
+  thicker: three branches of `problem()` moved out of two `cmd/*` binaries and
+  into a package at 15.4 %.
 - **Two measurements sit at the floor of what this machine can resolve**, and
   are printed as floors rather than as laws: the checkpoint's reload time
-  (1.0 … 13.0 ms against a ~40 ms process launch, so the exponent 0.77 is
-  fitted over a range the clock barely resolves) and the SQL store's drift
-  over a run (the log clock is 1 ms and the whole run spans 10 ms — the
-  1.33× ratio is **not resolved**). The durable store carries the drift
-  answer instead: 1.92× over 50 → 400 puts, exponent 1.15.
+  (**4.0 … 11.0 ms** against a ~45 ms process launch, so no exponent is fitted
+  over it) and the SQL store's drift over a run (the log clock is 1 ms and the
+  whole run spans 9 ms — the **1.00×** ratio is **not resolved**). The durable
+  store carries the drift answer instead: 1.71× over 50 → 400 puts, exponent
+  **1.08**.
 - **The durable store's per-block figures are single samples of a cost the
-  disk decides.** The exponent over the whole run (1.15) is the one that
-  holds; the 7.68 → 14.76 ms figures move about between runs.
+  disk decides.** The exponent over the whole run (1.08) is the one that
+  holds; the **7.46 → 12.73 ms** figures move about between runs.
 - **The full side-5 lattice cannot be loaded in one process** here: the
   command line exceeds what the platform carries, so the executor's largest
   measured load is 384 rows, not 625.
@@ -884,7 +1066,8 @@ accessor of the two opaque value types returns the number the contract names.
   read the tree; they do not read the intent.
 - **A rule that reports zero findings is not the same as a defect that does
   not exist.** Every rule that moved here was made to fail on purpose, and the
-  mutation is named above.
+  mutation is named above. The one added this round was proven the same way: it
+  went red against the unfixed parser and green after.
 
 ---
 
@@ -910,7 +1093,7 @@ cd qa/fuzz && moon test --target native   # fuzz, against the published package
 `qa/fuzz` and `qa/contract_probe` are **nested modules**: they have their own
 `moon.mod`, so the parent module's build never sees them, they carry their own
 gate, and they can never be published. `qa/fuzz` and `qa/contract_probe` both
-depend on the **published** `riantr/tesseract@0.1.16`, so they measure what a
+depend on the **published** `riantr/tesseract@0.1.18`, so they measure what a
 consumer gets rather than what is sitting in the working tree — which is why the
 checkpoint contract reports its findings against the published artifact and none
 against the tree. The version is pinned in `qa/contract_probe/moon.mod` and
@@ -918,7 +1101,8 @@ against the tree. The version is pinned in `qa/contract_probe/moon.mod` and
 **two** places to bump when the next release lands, and the audit's own
 `[C1.7]` check is what tells you the second one was missed.
 
-The house gate, unchanged and green at the end of this round:
+The house gate, unchanged and green at the end of this round — **run from a
+deleted `_build/`, which is the rule 0.1.18 added to `LOOP9.md`**:
 
 ```sh
 moon fmt --check
@@ -926,11 +1110,13 @@ moon check --target wasm --deny-warn
 moon check --target js --deny-warn
 moon check --target native --deny-warn
 moon check --target wasm-gc --deny-warn
-moon test --target wasm --deny-warn     # 428 passed, 0 failed
+moon test --target wasm --deny-warn     # 430 passed, 0 failed
 moon build --target wasm
 typos
 node cli-smoke.mjs                      # 103 checks
 node gui-smoke.mjs                      # 45 checks
+cd qa/contract_probe && moon fmt --check && moon check --target native --deny-warn && moon test --target native   # 9 passed
+cd qa/fuzz          && moon fmt --check && moon check --target native --deny-warn && moon test --target native   # 6 passed
 ```
 
 And the two nested modules, which the gate above does not see:
