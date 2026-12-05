@@ -20,7 +20,7 @@ version = "0.1.0"
 description = "A probe of the published tesseract package's checkpoint format contract."
 
 import {
-  "riantr/tesseract@0.1.18",
+  "riantr/tesseract@0.1.19",
   "moonbit-community/sqlite3@0.2.5",
   "moonbitlang/x@0.5.10",
 }

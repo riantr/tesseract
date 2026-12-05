@@ -97,7 +97,7 @@ license should not change what a consumer's code has to compile against.
 | 4 | **Unit** | **430 tests, 430 passed, 0 failed**, on 4 check targets under `--deny-warn` — **from a deleted `_build/`**; the two nested modules pass **9/9** and **6/6** on `native` | `moon test --target wasm --deny-warn` |
 | 5 | **Integration** | **22** production edges across 14 packages (+1 test-only); **11** crossed by an in-tree test that names the other package; **11** covered only from outside the package | `node qa/integration.mjs` |
 | 6 | **API** | **535** public symbols (62 types, 175 fns, 291 methods, 7 consts); naming **100 %** conformant; **0 findings** (75 in the 0.1.13 sweep); **54** symbols attributed to the `#derive` clause that generates them | `node qa/api.mjs` |
-| 7 | **Contract** | **535** symbols in the working tree against the published 0.1.18: **0** working-tree defects, and **6 drift findings** — 2 symbols this round adds (`status_text`, `options_are_usable`) and 2 interface files that differ because of them (**531 → 535**); the probe of the published artifact: **9 tests, 9 passed**; **12** error codes, **12/12** documented and **12/12** asserted on the code; **3** published-artifact findings (the registry's index naming `cmd/*` types); **0** checks skipped | `node qa/contract.mjs` |
+| 7 | **Contract** | **535** symbols in the working tree against the published 0.1.19: **0** working-tree defects, **0 drift** — the tree and the registry's index name the same 535 symbols; the published interface files are byte-identical to the tree's; the probe of the published artifact: **9 tests, 9 passed**; `qa/fuzz` against the same artifact: **6 tests, 6 passed**; **12** error codes, **12/12** documented and **12/12** asserted on the code; **3** published-artifact findings (the registry's index naming `cmd/*` types, which a re-publish reproduces); **0** checks skipped | `node qa/contract.mjs` |
 | 8 | **Component** | **8** library packages, coverage from **15.4 %** (`tesseract_memory_cli`) to **97.4 %** (`tesseract_sqlite`); **0** API findings across the module's packages | `node qa/api.mjs`, `node qa/coverage.mjs` |
 | 9 | **Gherkin** | **7** features, **54** scenarios, **222** steps, **54/54** pass | `node qa/gherkin.mjs` |
 | 10 | **E2E** | **72** commands across **5** CLIs mapped onto **4** layers; **0** exercised by no layer; **5** exercised only by the unit suite; `cmd/sa` is now **driven live** against a real analyst run, which is what found §16's defect | `node qa/e2e.mjs` |
@@ -1006,15 +1006,25 @@ accessor of the two opaque value types returns the number the contract names.
 
 ## What is not claimed
 
-- **The published 0.1.18 is clean where it was measured, and that is not the
-  same as audited.** The probe covers the checkpoint contract's four refusals,
-  the round trip, and the accessors of the two opaque value types; the
-  published package's interface files are byte-identical to the tree's. The 3
-  `LOW` findings against the published artifact are about the registry's index,
-  not about the module's code, and every re-publish reproduces them.
-  **0.1.19 itself is not covered by any of this yet** — the probe pinned 0.1.18
-  until the release exists, because a probe of a published artifact cannot pass
-  before the artifact does.
+- **The published 0.1.19 was verified from the outside, and that is not the
+  same as audited.** Verified: the registry reports `latest = 0.1.19`,
+  `build = success`, `license = MIT`, `yanked = False`; the checkpoint probe
+  passes **9 of 9** against the published package; `qa/fuzz` passes **6 of 6**
+  against it; `qa/contract.mjs` reports **0 drift** (the tree and the published
+  index name the same 535 symbols, and the interface files are byte-identical);
+  and a scratch consumer that imports all four `sqlite3`-backed packages
+  **builds and runs** on `native` against the artifact, printing the SQL this
+  release's new statement builder produces, reading an entry back out of the
+  durable memory, and parsing a scan. That last check is the one that caught
+  0.1.17, and it is run after every publish for that reason. Not audited: the
+  probe covers the checkpoint contract's refusals, the round trip and the
+  accessors of the two opaque value types — not the 535 symbols.
+- **The 3 `LOW` findings against the published artifact are about the
+  registry's index, not about the module's code.** They name `cmd/*` types that
+  no consumer can reach, because an executable package cannot be imported at
+  all. The registry builds that index from the packages' own interface files, so
+  every re-publish reproduces them, and they do not make the exit code non-zero:
+  the exit code means *the working tree has a defect*.
 - **The two analysers' verdicts are about the code, not about the release.**
   `moonbit_static_analysis` reports `actionable = 0` and LunaFlow's 86
   findings are 18 checkable ones that are all false positives — but neither
@@ -1093,13 +1103,15 @@ cd qa/fuzz && moon test --target native   # fuzz, against the published package
 `qa/fuzz` and `qa/contract_probe` are **nested modules**: they have their own
 `moon.mod`, so the parent module's build never sees them, they carry their own
 gate, and they can never be published. `qa/fuzz` and `qa/contract_probe` both
-depend on the **published** `riantr/tesseract@0.1.18`, so they measure what a
+depend on the **published** `riantr/tesseract@0.1.19`, so they measure what a
 consumer gets rather than what is sitting in the working tree — which is why the
 checkpoint contract reports its findings against the published artifact and none
 against the tree. The version is pinned in `qa/contract_probe/moon.mod` and
 `qa/fuzz/moon.mod`, and the contract audit reads it from the first of those:
 **two** places to bump when the next release lands, and the audit's own
-`[C1.7]` check is what tells you the second one was missed.
+`[C1.7]` check is what tells you the second one was missed. Both modules pinned
+0.1.18 until 0.1.19 existed, because a probe of a published artifact cannot pass
+before the artifact does — so the pin moves **after** the tag, not before it.
 
 The house gate, unchanged and green at the end of this round — **run from a
 deleted `_build/`, which is the rule 0.1.18 added to `LOOP9.md`**:
