@@ -1783,10 +1783,31 @@ Two rules keep the round trip exact, and both were measured:
   distinguishable. The escape is markdown's own, so the file still *renders* as
   the value it holds.
 
+A **key with spaces in it** is the other thing a document carries naturally —
+`### where the build lives` is a heading somebody typed — so the command layer
+has to be able to write one and to address one. It is written in quotes, and
+the quotes are not part of the key:
+
+```sh
+moon run cmd/memory_db --target native -- --file working.md 'put "where the build lives" /srv/repo'
+moon run cmd/memory_db --target native -- --file working.md 'get "where the build lives"'
+```
+
+The quoting is narrow on purpose. A quote opens a run **only at the start of a
+word** and **only if the run is closed**, so a value that carries quotes of its
+own — a JSON object — reaches the store exactly as it was typed, and a quote
+nobody closed stays a quote instead of swallowing the rest of the line. A
+command that names **one** key (`get`, `del`, `touch`, `pin`, `unpin`) refuses
+the words it was given rather than acting on the first one and saying nothing
+about the rest: `del two words` says what is wrong and deletes nothing.
+
 Verified rather than asserted: a hand-written document read once and written back
 is **byte-identical**, and a value the document cannot carry — one that is
 nothing but whitespace — is **refused by the writer**, naming the key, rather
-than written and read back as something else.
+than written and read back as something else. A **key** the document cannot
+carry is refused the same way: a key with a line break in it, or with spaces
+around it, would come back under a different name, so the writer says so
+instead of writing a heading that means something else.
 
 ### The SQL index
 

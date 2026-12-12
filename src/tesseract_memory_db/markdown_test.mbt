@@ -385,3 +385,90 @@ test "a checkpoint file cannot be opened as a markdown document" {
   assert_eq(reread.get("k"), Some("v"))
   remove(db)
 }
+
+///|
+/// A key with spaces in it survives the file.
+///
+/// The key is the one a hand-written document carries — `### where the build
+/// lives` — so the whole path has to work: the store takes the key, the
+/// document holds it, and the document read back gives the same key back. A
+/// key the store takes and the document cannot hold is a key that is lost
+/// the moment the store is written.
+test "a key with spaces in it survives the file" {
+  let path = scratch_md("multiword")
+  remove(path)
+  let store = match
+    @tesseract_memory_db.open_with_format(
+      path,
+      config(10),
+      @tesseract_memory.memory_clock_manual(500L),
+      @tesseract_memory_db.Markdown,
+    ) {
+    Ok(s) => s
+    Err(message) => abort("the store did not open: " + message)
+  }
+  match store.put("where the build lives", "in src/") {
+    Ok(_) => ()
+    Err(message) => abort("the write failed: " + message)
+  }
+  // The heading carries the key as it is.
+  let text = @xfs.read_file_to_string(path)
+  assert_true(text.contains("### where the build lives\n"))
+  // And it comes back out of the file under the same name.
+  let again = match @tesseract_memory_db.open(path, config(10)) {
+    Ok(s) => s
+    Err(message) => abort("the store did not reopen: " + message)
+  }
+  assert_eq(again.get("where the build lives"), Some("in src/"))
+  assert_eq(again.size(), 1)
+  remove(path)
+}
+
+///|
+/// A key the document cannot hold is refused.
+///
+/// A key with a line break in it would end its own heading, and a key with
+/// spaces around it would come back trimmed — so the store would hold one
+/// key and the document would hold another. The writer says so instead of
+/// writing a heading that means something else.
+test "a key the document cannot hold is refused" {
+  let memory = notes_memory()
+  assert_true(memory.put("two\nlines", "v"))
+  match @tesseract_memory_db.markdown_of(memory) {
+    Ok(_) => assert_true(false)
+    Err(message) => assert_true(message.contains("line break"))
+  }
+  // And the same for a key with spaces around it.
+  let other = notes_memory()
+  assert_true(other.put(" padded ", "v"))
+  match @tesseract_memory_db.markdown_of(other) {
+    Ok(_) => assert_true(false)
+    Err(message) => assert_true(message.contains("spaces around"))
+  }
+}
+
+///|
+/// A refused write leaves the file as it was.
+///
+/// The refusal happens before anything is written, so a store that cannot
+/// carry a key does not leave a half-written document behind.
+test "a refused write leaves the file as it was" {
+  let path = scratch_md("refused")
+  remove(path)
+  let store = match
+    @tesseract_memory_db.open_with_format(
+      path,
+      config(10),
+      @tesseract_memory.memory_clock_manual(500L),
+      @tesseract_memory_db.Markdown,
+    ) {
+    Ok(s) => s
+    Err(message) => abort("the store did not open: " + message)
+  }
+  match store.put("two\nlines", "v") {
+    Ok(_) => abort("a key with a line break in it was written")
+    Err(message) => assert_true(message.contains("line break"))
+  }
+  assert_eq(@xfs.path_exists(path), false)
+  remove(path)
+}

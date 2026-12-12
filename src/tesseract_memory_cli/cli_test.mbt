@@ -100,3 +100,121 @@ test "the tour is named, and nothing else is" {
   assert_false(@tesseract_memory_cli.is_demo("put a hello"))
   assert_false(@tesseract_memory_cli.is_demo(""))
 }
+
+///|
+/// A quoted run is one word, and the quotes are not part of it.
+///
+/// This is the whole of the fix: a key with spaces in it can be written down
+/// and addressed, and the quotes are the marks that say so.
+test "a quoted run is one word, and the quotes are not part of it" {
+  assert_eq(@tesseract_memory_cli.words_of("get \"where the build lives\""), [
+    "get", "where the build lives",
+  ])
+  assert_eq(
+    @tesseract_memory_cli.words_of("put \"where the build lives\" a value"),
+    ["put", "where the build lives", "a", "value"],
+  )
+}
+
+///|
+/// A quote in the middle of a word is an ordinary character.
+///
+/// This is what a JSON value is: a word that begins with a brace and carries
+/// quotes of its own. The quotes belong to the value, and a tokenizer that
+/// took them for its own would store a different text than the one that was
+/// typed.
+test "a quote in the middle of a word is an ordinary character" {
+  assert_eq(
+    @tesseract_memory_cli.words_of("put a {\"name\":\"ada\",\"age\":36}"),
+    ["put", "a", "{\"name\":\"ada\",\"age\":36}"],
+  )
+}
+
+///|
+/// A quote with no partner is a quote character.
+///
+/// A run that is never closed cannot end, so the only text left to make is
+/// the text there is. Taking the rest of the line for a run that never ends
+/// would throw the value away without saying so.
+test "a quote with no partner is a quote character" {
+  assert_eq(@tesseract_memory_cli.words_of("put k \""), ["put", "k", "\""])
+  assert_eq(@tesseract_memory_cli.words_of("get \"two words"), [
+    "get", "\"two", "words",
+  ])
+}
+
+///|
+/// A quote inside a quoted run is written with a backslash.
+///
+/// The run is one word, and a quote inside it is part of that word.
+test "a quote inside a quoted run is written with a backslash" {
+  assert_eq(@tesseract_memory_cli.words_of("put \"a \\\" b\" c"), [
+    "put", "a \" b", "c",
+  ])
+}
+
+///|
+/// A character outside the basic plane stays one character.
+///
+/// The emoji is two code units in the runtime's string and one character to a
+/// reader. A walk that stops at code units has to say where the character
+/// ends, or it writes half of one and the half comes back as a question mark.
+test "a character outside the basic plane stays one character" {
+  assert_eq(@tesseract_memory_cli.words_of("苹果 手机 🍎"), [
+    "苹果", "手机", "🍎",
+  ])
+}
+
+///|
+/// A key with spaces in it is put and read back.
+///
+/// The command layer is the only thing that can make a key with spaces, and
+/// the store is what has to keep it — so the test goes all the way through to
+/// the memory and back.
+test "a key with spaces in it is put and read back" {
+  let options = @tesseract_memory_cli.default_options()
+  let m = @tesseract_memory.new_memory_with_clock(
+    options.config(),
+    @tesseract_memory.memory_clock_manual(0L),
+  )
+  let scope = m.scope("default")
+  ignore(
+    @tesseract_memory_cli.run_command(
+      m,
+      scope,
+      "put \"where the build lives\" src/",
+      usage(),
+    ),
+  )
+  assert_eq(m.scope("default").get("where the build lives"), Some("src/"))
+  ignore(
+    @tesseract_memory_cli.run_command(
+      m,
+      scope,
+      "get \"where the build lives\"",
+      usage(),
+    ),
+  )
+}
+
+///|
+/// A command that names one key refuses the words it was given.
+///
+/// `del two words` used to delete the key `two` and say nothing about the
+/// word it had thrown away. Now it refuses, and neither key is touched: the
+/// one it could have deleted and the one the reader meant.
+test "a command that names one key refuses the words it was given" {
+  let options = @tesseract_memory_cli.default_options()
+  let m = @tesseract_memory.new_memory_with_clock(
+    options.config(),
+    @tesseract_memory.memory_clock_manual(0L),
+  )
+  let scope = m.scope("default")
+  ignore(@tesseract_memory_cli.run_command(m, scope, "put two v2", usage()))
+  ignore(
+    @tesseract_memory_cli.run_command(m, scope, "put \"two words\" v", usage()),
+  )
+  ignore(@tesseract_memory_cli.run_command(m, scope, "del two words", usage()))
+  assert_eq(m.scope("default").get("two"), Some("v2"))
+  assert_eq(m.scope("default").get("two words"), Some("v"))
+}

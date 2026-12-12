@@ -236,28 +236,126 @@ pub fn warn(text : String) -> Unit {
 
 ///|
 /// Split a command into its words, on runs of whitespace.
+
+///|
+/// The words of a command, with double quotes grouping several of them.
+///
+/// A key is any text the store will take, and a **markdown document written by
+/// hand naturally carries keys with spaces in them** — `### where the build
+/// lives` is a heading somebody typed. Without quoting, a command could neither
+/// create nor address such a key: `put` takes the first word as the key, and
+/// `get` used to take the first word and *drop the rest without saying so*.
+///
+/// So a double-quoted run is one word, and the spaces inside it are part of it.
+/// The quotes themselves are not part of it, and a `\"` inside a quoted run is
+/// a literal quote.
+///
+/// The rules are narrow on purpose, because the wide ones break what worked:
+///
+///   - a quote opens a run **only at the start of a word** — a quote in the
+///     middle of a word is an ordinary character, so a JSON value
+///     (`{"name":"ada"}`) reaches the store exactly as it was typed;
+///   - a quote opens a run **only if the run is closed** — a quote with no
+///     partner is an ordinary character too, so nothing is swallowed and no
+///     value turns into nothing without saying so;
+///   - text outside quotes splits on whitespace as it always did, which means
+///     every command that worked before still works: quoting only ever makes
+///     a word *longer*.
+///
+/// The words are walked by character and not by code unit, so a character
+/// outside the basic plane — an emoji — stays one character instead of
+/// becoming two question marks.
 fn split_ws(text : String) -> Array[String] {
   let out : Array[String] = []
-  let n = text.length()
-  let mut start = -1
   let mut i = 0
-  while i < n {
-    let c = text.at(i).to_int()
-    let space = c == 32 || c == 9 || c == 10 || c == 13
-    if space {
-      if start >= 0 {
-        out.push(@tesseract.slice(text, start, i))
-        start = -1
-      }
-    } else if start < 0 {
-      start = i
+  while i < text.length() {
+    let (ch, next) = @tesseract.char_at(text, i)
+    if @tesseract.is_space(ch.to_int()) {
+      i = next
+      continue
     }
-    i = i + 1
-  }
-  if start >= 0 {
-    out.push(@tesseract.slice(text, start, n))
+    let b = StringBuilder::StringBuilder()
+    let mut at = i
+    while at < text.length() {
+      let (c, after) = @tesseract.char_at(text, at)
+      if @tesseract.is_space(c.to_int()) {
+        break
+      }
+      if c == '"' && at == i {
+        // A quote that is never closed is a quote character and not the start
+        // of a run: a command that says `put k "` meant a quote, and taking
+        // the rest of the line for a run that never ends would throw it away.
+        match closing_quote(text, after) {
+          Some(close) => {
+            write_quoted(b, text, after, close)
+            at = close + 1
+            continue
+          }
+          None => ()
+        }
+      }
+      b.write_char(c)
+      at = after
+    }
+    out.push(b.to_string())
+    i = at
   }
   out
+}
+
+///|
+/// The index of the quote that closes a run, or `None` when there is none.
+///
+/// A backslash before a quote hides it; a backslash before anything else is a
+/// backslash and the scan carries on past it.
+fn closing_quote(text : String, from : Int32) -> Int32? {
+  let mut i = from
+  while i < text.length() {
+    let (ch, next) = @tesseract.char_at(text, i)
+    if ch == '\\' {
+      if next < text.length() {
+        let (after, after_next) = @tesseract.char_at(text, next)
+        if after == '"' {
+          i = after_next
+          continue
+        }
+      }
+      i = next
+      continue
+    }
+    if ch == '"' {
+      return Some(i)
+    }
+    i = next
+  }
+  None
+}
+
+///|
+/// Copies a quoted run into the word being built.
+///
+/// The run is the text between the two quotes. A `\"` inside it is a literal
+/// quote and a backslash before anything else is a backslash.
+fn write_quoted(
+  b : StringBuilder,
+  text : String,
+  from : Int32,
+  to : Int32,
+) -> Unit {
+  let mut i = from
+  while i < to {
+    let (ch, next) = @tesseract.char_at(text, i)
+    if ch == '\\' && next < to {
+      let (after, after_next) = @tesseract.char_at(text, next)
+      if after == '"' {
+        b.write_char('"')
+        i = after_next
+        continue
+      }
+    }
+    b.write_char(ch)
+    i = next
+  }
 }
 
 ///|
@@ -401,6 +499,9 @@ pub fn print_help(u : Usage) -> Unit {
     out(line)
   }
   out("")
+  out("a key with spaces in it is written in quotes, and the quotes are not")
+  out("part of it: get \"where the build lives\"")
+  out("")
   out("filters:")
   out("  --where k=v               the entry has the label k with the value v")
   out("  --where k                 the entry has the label k, with any value")
@@ -444,12 +545,63 @@ pub fn run_command(
       out(scope.name())
       return scope
     }
+    if words.length() > 2 {
+      warn(
+        "scope takes one name, and this is " +
+        (words.length() - 1).to_string() +
+        ". A scope with spaces goes in quotes: scope \"my scope\"",
+      )
+      return scope
+    }
     let next = m.scope(words[1])
     out("scope -> " + next.name())
     return next
   }
   command(m, scope, words, u)
   scope
+}
+
+///|
+/// The one key a command takes, or `None` when it was not given exactly one.
+///
+/// Every command that names a key names **one**: a key with spaces in it is
+/// written in quotes, and `split_ws` has already made that one word. So anything
+/// past the first word is a mistake, and the mistake used to be invisible —
+/// `get where the build lives` looked up `where` and said nothing about the
+/// three words it had thrown away.
+///
+/// Refusing is the honest answer: the caller learns that the key has spaces and
+/// how to say so, and no command ever acts on half of what it was given.
+fn key_of(words : Array[String], verb : String) -> String? {
+  if words.length() < 2 {
+    warn(verb + " needs a key")
+    return None
+  }
+  if words.length() > 2 {
+    if words[1].has_prefix("\"") && !words[1].has_suffix("\"") {
+      // The key was quoted and the quote was never closed, so what follows are
+      // the rest of a key the reader meant to write down. Saying "a key with
+      // spaces goes in quotes" to somebody who did quote it would be advice
+      // they had already taken.
+      warn(
+        verb +
+        " has a quote that is not closed. A key with spaces goes in quotes: " +
+        verb +
+        " \"two words\"",
+      )
+      return None
+    }
+    warn(
+      verb +
+      " takes one key, and this is " +
+      (words.length() - 1).to_string() +
+      ". A key with spaces goes in quotes: " +
+      verb +
+      " \"two words\"",
+    )
+    return None
+  }
+  Some(words[1])
 }
 
 ///|
@@ -474,59 +626,55 @@ fn command(
     return
   }
   if verb == "get" {
-    if words.length() < 2 {
-      warn("get needs a key")
-      return
+    let key = match key_of(words, "get") {
+      None => return
+      Some(k) => k
     }
-    let value = scope.get(words[1])
+    let value = scope.get(key)
     match value {
-      None => out(words[1] + " -> (nothing)")
-      Some(v) => out(words[1] + " -> " + v)
+      None => out(key + " -> (nothing)")
+      Some(v) => out(key + " -> " + v)
     }
     return
   }
   if verb == "del" || verb == "delete" {
-    if words.length() < 2 {
-      warn("del needs a key")
-      return
+    let key = match key_of(words, verb) {
+      None => return
+      Some(k) => k
     }
-    if scope.delete(words[1]) {
-      out("forgot " + words[1])
+    if scope.delete(key) {
+      out("forgot " + key)
     } else {
-      out(words[1] + " -> (nothing to forget)")
+      out(key + " -> (nothing to forget)")
     }
     return
   }
   if verb == "touch" {
-    if words.length() < 2 {
-      warn("touch needs a key")
-      return
+    let key = match key_of(words, "touch") {
+      None => return
+      Some(k) => k
     }
-    if scope.touch(words[1]) {
-      out("refreshed " + words[1])
+    if scope.touch(key) {
+      out("refreshed " + key)
     } else {
-      out(words[1] + " -> (nothing to refresh)")
+      out(key + " -> (nothing to refresh)")
     }
     return
   }
   if verb == "pin" || verb == "unpin" {
-    if words.length() < 2 {
-      warn(verb + " needs a key")
-      return
+    let key = match key_of(words, verb) {
+      None => return
+      Some(k) => k
     }
-    let done = if verb == "pin" {
-      scope.pin(words[1])
-    } else {
-      scope.unpin(words[1])
-    }
+    let done = if verb == "pin" { scope.pin(key) } else { scope.unpin(key) }
     if done {
       if verb == "pin" {
-        out("pinned " + words[1])
+        out("pinned " + key)
       } else {
-        out("unpinned " + words[1])
+        out("unpinned " + key)
       }
     } else {
-      out(words[1] + " -> (nothing to " + verb + ")")
+      out(key + " -> (nothing to " + verb + ")")
     }
     return
   }

@@ -163,6 +163,23 @@ fn is_blank(line : String) -> Bool {
 }
 
 ///|
+/// True when the text can be a heading and come back as itself.
+///
+/// A heading is one line, so a line break in it ends the heading early, and
+/// the spaces around it are trimmed when the heading is read back — so
+/// neither can survive the round trip. A writer that wrote them anyway would
+/// write a heading that says something else, and the key would come back
+/// under a different name than the one it was stored under.
+///
+/// The **value** is a different matter and is not restricted this way: a value
+/// may hold any number of line breaks, and the body carries them.
+fn is_lossless_heading(text : String) -> Bool {
+  !text.contains("\n") &&
+  !text.contains("\r") &&
+  @tesseract.trim_ws(text) == text
+}
+
+///|
 /// A line with one trailing carriage return removed.
 ///
 /// The document is split on `\n`, so a file written with CRLF line endings
@@ -202,11 +219,25 @@ pub fn markdown_of(memory : @tesseract_memory.Memory) -> Result[String, String] 
     if is_blank(scope) {
       return Err("a scope with no name cannot be a markdown heading")
     }
+    if !is_lossless_heading(scope) {
+      return Err(
+        "a scope with spaces around it or a line break in it cannot be a " +
+        "markdown heading: " +
+        scope,
+      )
+    }
     b.write_string("\n## " + @tesseract.trim_ws(scope) + "\n")
     for entry in memory.scope(scope).entries() {
       let key = @tesseract.trim_ws(entry.key())
       if is_blank(key) {
         return Err("an entry with no key cannot be a markdown heading")
+      }
+      if !is_lossless_heading(entry.key()) {
+        return Err(
+          "a key with spaces around it or a line break in it cannot be a " +
+          "markdown heading: " +
+          entry.key(),
+        )
       }
       b.write_string("\n### " + key + "\n\n")
       match write_body(b, entry) {

@@ -190,6 +190,19 @@ function main() {
     r = run("memory", ["--manual-clock", "put a {\"name\":\"ada\",\"age\":36}", "get a"], dir);
     check("a JSON value reaches the store intact", r.out.includes('{"name":"ada","age":36}'), true, r.out + r.err);
 
+    // A key with spaces in it is written in quotes, and the quotes are not
+    // part of it. This is the key a hand-written markdown document carries
+    // (`### where the build lives`), so the shell has to be able to address
+    // the same key the document holds.
+    r = run("memory", ["--manual-clock", 'put "two words" hello', 'get "two words"'], dir);
+    check("a quoted key is put and read back", r.out.includes("two words -> hello"), true, r.out + r.err);
+
+    // A command that names one key refuses the words it was given. It used
+    // to act on the first one and say nothing about the rest.
+    r = run("memory", ["--manual-clock", 'put "two words" hello', "del two words", 'get "two words"'], dir);
+    check("a command that names one key refuses the extra words", r.err.includes("takes one key"), true, r.out + r.err);
+    check("and the key it could have deleted is still there", r.out.includes("two words -> hello"), true, r.out + r.err);
+
     r = run("memory", ["--manual-clock", "put a hello --ttl 1000", "get a", "advance 1000", "get a"], dir);
     check("a value is there before its TTL is up", r.out.includes("a -> hello"), true, r.out + r.err);
     check("and gone after", r.out.includes("a -> (nothing)"), true, r.out + r.err);

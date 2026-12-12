@@ -153,6 +153,43 @@ holds at most **255 entries** — one cell for the header, one for each entry.
 > memory that cannot be written exactly is a memory that must not be written at
 > all.
 
+> **Amended again — a path that can create a thing must be able to address
+> it.** The document could hold a key with spaces in it — `### where the build
+> lives` is a heading somebody typed — and the command layer could neither
+> write one nor address one. `put` took the first word as the key, so a key
+> with spaces could not be made; `get` took the first word and **dropped the
+> rest without saying so**, so `get two words` looked up `two`; and `del two
+> words` deleted the key `two` and said nothing about the word it had thrown
+> away. The two ends of a key were not the same key.
+>
+> 10. **A path that can create a thing must be able to address it.** What
+>     `put` can write, `get` must be able to read, and `del`, `touch`, `pin`
+>     and `unpin` must all name it the same way. A key with spaces in it is
+>     written in quotes, and the quotes are not part of it. A command that
+>     names **one** key refuses the words it was given rather than acting on
+>     the first one — the silent-drop class is a defect everywhere else in
+>     this repository, and it was a defect here too.
+>
+> The quoting is narrow on purpose, and the narrowness is what keeps what
+> worked working: a quote opens a run **only at the start of a word** and
+> **only if the run is closed**, so a JSON value reaches the store exactly as
+> it was typed, and a quote nobody closed stays a quote instead of swallowing
+> the rest of the line. A wider rule — every quote groups — would have broken
+> the JSON value that `cli-smoke.mjs` already asserted, which is the first
+> thing to check before changing a parser.
+>
+> And the format's half of it: a key with a line break in it, or with spaces
+> around it, cannot be a heading — it would come back under a different name —
+> so the writer refuses it, naming the key. Rule 9 said a format carries what
+> it is for; this is the other half of that sentence: **a format refuses what
+> it cannot carry, rather than carrying it as something else.** The refusal
+> happens before anything is written, so a store that cannot carry a key does
+> not leave a half-written document behind.
+>
+> The measurement that made it concrete is the file-level test: it writes a
+> store holding a multi-word key, reads the document off the disk, and opens
+> the file again — the key has to survive all three, or the path is not a path.
+
 ---
 
 ## The four steps
