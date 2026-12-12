@@ -66,6 +66,7 @@ fn how_to_run() -> @tesseract_memory_cli.Usage {
     "moon run cmd/memory_db --target native -- --file PATH [options] <command> [args]...",
     [
       "  --file PATH               the checkpoint file this memory is written to",
+      "  --format NAME             checkpoint (the .db default) or markdown (the .md default)",
       "  --index PATH              the SQL index of this memory's entries",
     ],
     [
@@ -99,6 +100,32 @@ fn take_index(argv : ArrayView[String]) -> (String?, Array[String]) {
     i = i + 1
   }
   (index, rest)
+}
+
+///|
+/// The `--format` value, and the arguments without it.
+///
+/// The flag is the one thing that can disagree with the path's name, and it
+/// **wins**: a caller who says `--format markdown --file notes.txt` gets a
+/// document at a path that does not advertise it. The name is only a default.
+///
+/// A format this build does not have is refused by name rather than falling back
+/// to one, because the fallback would be the wrong format and the wrong format
+/// drops the fields the other one holds.
+fn take_format(argv : ArrayView[String]) -> (String?, Array[String]) {
+  let mut format : String? = None
+  let rest : Array[String] = []
+  let mut i = 0
+  while i < argv.length() {
+    if argv[i] == "--format" && i + 1 < argv.length() {
+      format = Some(argv[i + 1])
+      i = i + 2
+      continue
+    }
+    rest.push(argv[i])
+    i = i + 1
+  }
+  (format, rest)
 }
 
 ///|
@@ -182,7 +209,8 @@ fn find_in_index(
 fn main {
   let all = @env.args()
   let argv = if all.length() > 0 { all[1:] } else { all }
-  let (index_path, rest) = take_index(argv)
+  let (format_name, without_format) = take_format(argv)
+  let (index_path, rest) = take_index(without_format)
   let (options, commands) = @tesseract_memory_cli.parse_session(rest)
   if commands.length() == 0 {
     @tesseract_memory_cli.print_help(how_to_run())
@@ -209,8 +237,25 @@ fn main {
   } else {
     @tesseract_memory.memory_clock_system()
   }
+  // The format is the flag's if it was given, and the path's name otherwise.
+  // A name this build does not have is refused rather than guessed at, because
+  // guessing would pick the format that cannot hold the fields the other one
+  // does.
+  let format = match format_name {
+    None => @tesseract_memory_db.format_of_path(path)
+    Some("markdown") | Some("md") => @tesseract_memory_db.Markdown
+    Some("checkpoint") | Some("db") => @tesseract_memory_db.Checkpoint
+    Some(other) => {
+      @tesseract_memory_cli.warn(
+        "unknown format '" +
+        other +
+        "'; use checkpoint or markdown (the path's name decides when omitted)",
+      )
+      return
+    }
+  }
   let store = match
-    @tesseract_memory_db.open_with_clock(path, options.config(), clock) {
+    @tesseract_memory_db.open_with_format(path, options.config(), clock, format) {
     Ok(s) => s
     Err(message) => {
       @tesseract_memory_cli.warn(message)

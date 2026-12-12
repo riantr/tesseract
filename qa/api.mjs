@@ -1067,6 +1067,10 @@ const A4_WAIVERS = [
     symbol: "src/tesseract_memory_db::DurableMemory::reload",
     why: "re-reading the file is a caller's action; the store writes the file on its own schedule",
   },
+  {
+    symbol: "src/tesseract_memory_db::open_with_clock",
+    why: "the checkpoint entry point that names the clock explicitly; it was the only way to open a durable memory before there was a second format, and open_with_format now covers both. It stays because a caller that only ever opens checkpoints should not have to name a format to say so",
+  },
 ];
 
 /** The name a waiver list writes a symbol under. */

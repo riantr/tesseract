@@ -1667,6 +1667,90 @@ would evict the entries that were there. A file whose cells do not fit the
 lattice it records is refused for the same reason: "loaded 200 of 219" and
 "loaded 200" are different answers, and only the first one is what happened.
 
+### The markdown format, and what it costs
+
+The checkpoint is the format to use when a memory expires and evicts. It is not
+the only one. A durable memory can also be written as a **markdown document**:
+
+```moonbit nocheck
+///|
+let store = @tmdb.open_with_format(
+  "working.md",
+  @tm.default_config(),
+  @tm.memory_clock_manual(0L),
+  @tmdb.Markdown,
+)
+ignore(store.put("where", "the build is in /srv/repo"))
+```
+
+or, from the command line, just name the file:
+
+```sh
+moon run cmd/memory_db --target native -- --file working.md "put where /srv/repo"
+```
+
+The path's extension picks the format — `.md` and `.markdown` are a document,
+anything else is a checkpoint — and `--format checkpoint|markdown` overrides it.
+
+What lands on disk is a document a person and an agent read without a
+translator:
+
+```markdown
+---
+tesseract-memory: markdown-1
+clock: manual
+now: 1730000000000
+---
+
+## default
+
+### where
+
+the build is in /srv/repo
+
+<!-- tesseract-memory: end -->
+```
+
+**The trailer is not decoration.** A truncated markdown file still parses — as a
+table with fewer rows — so a memory that lost half its entries would read as
+"the entries I still have". The checkpoint refuses a file it cannot read rather
+than half-reading it; this refuses a file whose end is missing.
+
+**The format is a *notes* format, and it says so.** It carries the scope, the
+key and the value. It does **not** carry a deadline, a window, a hit count, an
+importance, labels or a pin:
+
+| field | in markdown |
+|---|---|
+| `scope`, `key`, `value` | the document |
+| `added_at`, `last_seen` | the clock's instant at the read |
+| `deadline`, `window_ms`, `sliding` | **nothing** — a notes entry never expires |
+| `hits` | `0` |
+| `importance` | `1.0` |
+| `metadata`, `pinned` | empty, `false` |
+
+That is a deliberate split, not a gap. A deadline and a hit count are
+**telemetry**: they change on a read, and a document that carried them would
+gain a line in the diff every time somebody looked at it — which defeats the
+only reason to keep a memory in a document. If a memory has to expire and
+evict, use the checkpoint; it carries everything.
+
+Two rules keep the round trip exact, and both were measured:
+
+- **Line endings normalise to `\n`.** A value written on Windows comes back with
+  `\n`. The checkpoint keeps bytes exact; this keeps text exact.
+- **A value line that would be read as structure is escaped by one backslash.**
+  A value may legitimately contain a line like `### heading`, and an unescaped
+  one would end the entry early, silently, in the middle of somebody's note. A
+  line starting with a backslash is escaped too, so `\## x` and `## x` stay
+  distinguishable. The escape is markdown's own, so the file still *renders* as
+  the value it holds.
+
+Verified rather than asserted: a hand-written document read once and written back
+is **byte-identical**, and a value the document cannot carry — one that is
+nothing but whitespace — is **refused by the writer**, naming the key, rather
+than written and read back as something else.
+
 ### The SQL index
 
 `src/tesseract_memory_index` is an **inverted index** of the memory's entries:

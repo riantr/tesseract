@@ -1,4 +1,52 @@
 ///|
+/// How a durable memory is written down.
+///
+/// Two formats, one store, one set of commands. What differs is what survives
+/// the process boundary:
+///
+/// - **`Checkpoint`** is the lattice of JSON cells. It carries every field the
+///   memory tier has — deadlines, hit counts, pins, labels — and it is the
+///   format to use when the memory expires and evicts.
+/// - **`Markdown`** is a document. It carries the scope, the key and the value,
+///   and nothing else: a notes entry never expires, counts as full importance
+///   and carries no labels. It exists because a person and an agent can read
+///   and write it with nothing in between, and because a memory kept in a file
+///   a reviewer can diff is a memory somebody will actually keep up.
+///
+/// The two are not interchangeable and the difference is not cosmetic. A store
+/// opened as markdown has **notes semantics** for everything the document does
+/// not carry, and a store opened as a checkpoint keeps all of it. `open_with_format`
+/// is where that choice is made, and it is made once per store.
+pub(all) enum MemoryFormat {
+  Checkpoint
+  Markdown
+}
+
+///|
+/// The format's name, for a message or a help line.
+pub fn MemoryFormat::name(self : MemoryFormat) -> String {
+  match self {
+    Checkpoint => "checkpoint"
+    Markdown => "markdown"
+  }
+}
+
+///|
+/// The format a path names, if it names one.
+///
+/// `.md` and `.markdown` are a document; anything else is a checkpoint. This is
+/// a **guess**, and it is only ever a default: `--format` overrides it, and a
+/// store that was opened one way is not reopened the other by a rename.
+pub fn format_of_path(path : String) -> MemoryFormat {
+  let lower = path.to_lower()
+  if lower.has_suffix(".md") || lower.has_suffix(".markdown") {
+    Markdown
+  } else {
+    Checkpoint
+  }
+}
+
+///|
 /// A short-term memory that survives the process.
 ///
 /// The memory tier is a store in memory: every entry it holds is gone when
@@ -14,12 +62,16 @@
 /// **checkpoint container** — a lattice whose cells hold the memory's
 /// entries — rather than a tesseract database a person would query.
 ///
+/// The **markdown** format is the other half of that promise: the same store,
+/// written as a document instead of a lattice. See `MemoryFormat`.
+///
 /// Two rules hold, and both are the point of the thing:
 ///
 /// - **A reload brings back exactly the entries that were live.** An entry
 ///   whose time was up when the checkpoint was written is not in the file, and
 ///   an entry whose time is up by the time the file is read is dropped again.
-///   What comes back is the live set, not the written set.
+///   What comes back is the live set, not the written set. (A markdown store
+///   has no deadlines to apply, so for it "live" is simply "in the document".)
 ///
 /// - **A refused write leaves the store unchanged.** A write the store cannot
 ///   honour — a spec it cannot use, or one that does not fit — is refused
@@ -39,6 +91,7 @@
 pub struct DurableMemory {
   priv memory : @tesseract_memory.Memory
   priv path : String
+  priv format : MemoryFormat
 }
 
 ///|
@@ -51,6 +104,7 @@ pub struct DurableScope {
   priv scope : @tesseract_memory.Scope
   priv memory : @tesseract_memory.Memory
   priv path : String
+  priv format : MemoryFormat
 }
 
 ///|
@@ -134,7 +188,114 @@ pub fn open(
   path : String,
   config : @tesseract_memory.Config,
 ) -> Result[DurableMemory, String] {
-  open_with_clock(path, config, @tesseract_memory.memory_clock_system())
+  open_with_format(
+    path,
+    config,
+    @tesseract_memory.memory_clock_system(),
+    format_of_path(path),
+  )
+}
+
+///|
+/// Opens the memory in `path`, in the format asked for.
+///
+/// The format is decided **once, here**, and the store keeps it. There is no way
+/// to open a checkpoint and have it written back as a document: the two formats
+/// do not carry the same fields, so a store that changed format mid-life would
+/// silently drop whatever the other one holds.
+pub fn open_with_format(
+  path : String,
+  config : @tesseract_memory.Config,
+  clock : @tesseract_memory.MemoryClock,
+  format : MemoryFormat,
+) -> Result[DurableMemory, String] {
+  match format {
+    Checkpoint => open_checkpoint_with_clock(path, config, clock)
+    Markdown => open_markdown(path, config, clock)
+  }
+}
+
+///|
+/// Opens a memory whose file is a markdown document.
+///
+/// A path that does not exist yet is a new **empty** store, which is the same
+/// answer the checkpoint format gives — but it is reached differently, because
+/// "there is no file" and "there is a file that cannot be read" are the same
+/// `Err` from a read and must not be the same answer here. A store that opened
+/// empty because the document was unreadable would overwrite that document on
+/// its first command, which is the silent loss this whole family of formats
+/// exists to avoid.
+fn open_markdown(
+  path : String,
+  config : @tesseract_memory.Config,
+  clock : @tesseract_memory.MemoryClock,
+) -> Result[DurableMemory, String] {
+  if config.capacity > max_entries() {
+    return Err(
+      "a durable memory holds at most " + max_entries().to_string() + " entries",
+    )
+  }
+  if !@xfs.path_exists(path) {
+    let memory = @tesseract_memory.new_memory_with_clock(config, clock)
+    return Ok({ memory, path, format: Markdown, })
+  }
+  let text = @xfs.read_file_to_string(path) catch {
+    _ => return Err("the document at " + path + " exists but could not be read")
+  }
+  let doc = match parse_markdown(text, clock.read()) {
+    Ok(d) => d
+    Err(message) =>
+      return Err("the document at " + path + " is not one: " + message)
+  }
+  // The document's clock wins when it is manual, exactly as a checkpoint's
+  // does and for the same reason: the entries in it were written on that
+  // timeline, and reading them on another would move them.
+  let stored = if doc.clock_is_manual() {
+    @tesseract_memory.memory_clock_manual(doc.clock_now())
+  } else {
+    clock
+  }
+  let memory = @tesseract_memory.new_memory_with_clock(config, stored)
+  let entries = doc.entries()
+  // The limits are checked before anything is restored, for the reason the
+  // checkpoint format checks them there: restoring into a store that is
+  // already full would evict what was there.
+  if entries.length() > config.capacity {
+    return Err(
+      "the document holds " +
+      entries.length().to_string() +
+      " entries and the capacity is " +
+      config.capacity.to_string(),
+    )
+  }
+  let bytes = total_bytes(entries)
+  if config.max_bytes > 0L && bytes > config.max_bytes {
+    return Err(
+      "the document holds " +
+      bytes.to_string() +
+      " bytes and the budget is " +
+      config.max_bytes.to_string(),
+    )
+  }
+  for entry in entries {
+    ignore(memory.restore_entry(entry))
+  }
+  Ok({ memory, path, format: Markdown, })
+}
+
+///|
+/// Opens the memory in the file at `path`, reading what is there in the format
+/// the path's name implies.
+///
+/// The format is a default, not a decision: `--format` overrides it, and a name
+/// that looks like neither (an extension nobody expected) is a checkpoint,
+/// which is the format every store wrote before there was a choice.
+pub fn open_with_clock(
+  path : String,
+  config : @tesseract_memory.Config,
+  clock : @tesseract_memory.MemoryClock,
+) -> Result[DurableMemory, String] {
+  open_with_format(path, config, clock, format_of_path(path))
 }
 
 ///|
@@ -147,7 +308,7 @@ pub fn open(
 /// that carries the **system** clock says nothing about the timeline — the
 /// host's clock is the host's clock — so the clock this was opened with is
 /// the one in force.
-pub fn open_with_clock(
+fn open_checkpoint_with_clock(
   path : String,
   config : @tesseract_memory.Config,
   clock : @tesseract_memory.MemoryClock,
@@ -206,7 +367,7 @@ pub fn open_with_clock(
   for entry in entries {
     ignore(memory.restore_entry(entry))
   }
-  Ok({ memory, path, })
+  Ok({ memory, path, format: Checkpoint, })
 }
 
 ///|
@@ -226,12 +387,46 @@ pub fn DurableMemory::memory(self : DurableMemory) -> @tesseract_memory.Memory {
 }
 
 ///|
+/// Writes the store out, in the format it was opened in.
+///
+/// The one place either format is written from, so a caller does not have to
+/// know which one is in force — and so a scope, which writes through the same
+/// store, cannot write a different format from the handle it was taken from.
+///
+/// A markdown store **cannot** be written if any entry holds something the
+/// document cannot carry; `markdown_of` names the key and nothing is written.
+/// The checkpoint format has no such refusal, because its cells carry any text
+/// a cell can hold.
+fn flush(
+  memory : @tesseract_memory.Memory,
+  path : String,
+  format : MemoryFormat,
+) -> Result[Int32, String] {
+  match format {
+    Checkpoint => write_checkpoint(memory, path)
+    Markdown => {
+      let text = match markdown_of(memory) {
+        Ok(t) => t
+        Err(message) => return Err(message)
+      }
+      @xfs.write_string_to_file(path, text) catch {
+        _ => return Err("the document at " + path + " could not be written")
+      }
+      Ok(memory.size())
+    }
+  }
+}
+
+///|
 /// Writes the checkpoint, and says how many entries it holds.
 ///
 /// The store is swept first, so what is written is what is **live**: an entry
 /// whose time is up is not in the file, and it will not come back.
+///
+/// "Checkpoint" is the name of the operation, not of the format: a store opened
+/// as markdown writes its document through this same call.
 pub fn DurableMemory::checkpoint(self : DurableMemory) -> Result[Int32, String] {
-  write_checkpoint(self.memory, self.path)
+  flush(self.memory, self.path, self.format)
 }
 
 ///|
@@ -247,6 +442,14 @@ pub fn DurableMemory::checkpoint(self : DurableMemory) -> Result[Int32, String] 
 /// and a reload that swapped the store out from under it would leave the
 /// caller holding a store that is no longer the one it opened.
 pub fn DurableMemory::reload(self : DurableMemory) -> Result[Int32, String] {
+  // A markdown store reloads by reading a document, which is a different
+  // operation from reading a lattice and shares none of its steps. It is
+  // answered here rather than in `load_markdown_into` so that the one place a
+  // caller reaches — `reload` — means the same thing in both formats.
+  match self.format {
+    Markdown => return reload_markdown(self.memory, self.path)
+    Checkpoint => ()
+  }
   let lattice = match read_checkpoint_lattice(self.path) {
     Ok(l) => l
     Err(message) => return Err(message)
@@ -561,13 +764,23 @@ pub fn DurableMemory::scope(
   self : DurableMemory,
   name : String,
 ) -> DurableScope {
-  { scope: self.memory.scope(name), memory: self.memory, path: self.path, }
+  {
+    scope: self.memory.scope(name),
+    memory: self.memory,
+    path: self.path,
+    format: self.format,
+  }
 }
 
 ///|
 /// The default scope.
 pub fn DurableMemory::default_scope(self : DurableMemory) -> DurableScope {
-  { scope: self.memory.default_scope(), memory: self.memory, path: self.path, }
+  {
+    scope: self.memory.default_scope(),
+    memory: self.memory,
+    path: self.path,
+    format: self.format,
+  }
 }
 
 ///|
@@ -585,7 +798,7 @@ pub fn DurableScope::put(
 ) -> Result[Bool, String] {
   let ok = self.scope.put(key, value)
   if ok {
-    match write_checkpoint(self.memory, self.path) {
+    match flush(self.memory, self.path, self.format) {
       Ok(_) => Ok(true)
       Err(message) => Err(message)
     }
@@ -604,7 +817,7 @@ pub fn DurableScope::put_with_ttl(
 ) -> Result[Bool, String] {
   let ok = self.scope.put_with_ttl(key, value, ttl)
   if ok {
-    match write_checkpoint(self.memory, self.path) {
+    match flush(self.memory, self.path, self.format) {
       Ok(_) => Ok(true)
       Err(message) => Err(message)
     }
@@ -623,7 +836,7 @@ pub fn DurableScope::put_spec(
 ) -> Result[Bool, String] {
   let ok = self.scope.put_spec(key, value, spec)
   if ok {
-    match write_checkpoint(self.memory, self.path) {
+    match flush(self.memory, self.path, self.format) {
       Ok(_) => Ok(true)
       Err(message) => Err(message)
     }
@@ -640,7 +853,7 @@ pub fn DurableScope::delete(
 ) -> Result[Bool, String] {
   let gone = self.scope.delete(key)
   if gone {
-    match write_checkpoint(self.memory, self.path) {
+    match flush(self.memory, self.path, self.format) {
       Ok(_) => Ok(true)
       Err(message) => Err(message)
     }
@@ -657,7 +870,7 @@ pub fn DurableScope::touch(
 ) -> Result[Bool, String] {
   let touched = self.scope.touch(key)
   if touched {
-    match write_checkpoint(self.memory, self.path) {
+    match flush(self.memory, self.path, self.format) {
       Ok(_) => Ok(true)
       Err(message) => Err(message)
     }
@@ -674,7 +887,7 @@ pub fn DurableScope::pin(
 ) -> Result[Bool, String] {
   let pinned = self.scope.pin(key)
   if pinned {
-    match write_checkpoint(self.memory, self.path) {
+    match flush(self.memory, self.path, self.format) {
       Ok(_) => Ok(true)
       Err(message) => Err(message)
     }
@@ -691,7 +904,7 @@ pub fn DurableScope::unpin(
 ) -> Result[Bool, String] {
   let unpinned = self.scope.unpin(key)
   if unpinned {
-    match write_checkpoint(self.memory, self.path) {
+    match flush(self.memory, self.path, self.format) {
       Ok(_) => Ok(true)
       Err(message) => Err(message)
     }
@@ -1025,4 +1238,24 @@ fn save_file(
     _ => return Err("the checkpoint at " + path + " could not be written")
   }
   Ok(rows)
+}
+
+///|
+/// Reads the markdown document at `path` back into the store.
+///
+/// A path that does not exist is an **error** here, unlike at open. The two
+/// calls answer different questions: `open_markdown` may be given a path that
+/// has never been written, and `reload` is only ever asked to read something
+/// that is supposed to be there.
+fn reload_markdown(
+  memory : @tesseract_memory.Memory,
+  path : String,
+) -> Result[Int32, String] {
+  if !@xfs.path_exists(path) {
+    return Err("the document at " + path + " does not exist")
+  }
+  let text = @xfs.read_file_to_string(path) catch {
+    _ => return Err("the document at " + path + " could not be read")
+  }
+  load_markdown_into(memory, text)
 }

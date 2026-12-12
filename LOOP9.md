@@ -117,6 +117,42 @@ holds at most **255 entries** — one cell for the header, one for each entry.
 > Reporting only the proved number would have been a half-truth of exactly the
 > kind rule 7 exists to prevent.
 
+> **Amended again — there is a second format, and rule 2 has to say which one it
+> is talking about.** This document was written on the assumption that a
+> checkpoint is *the* format. It is now one of two. A durable memory can be
+> written as a **markdown document** as well, and the reason is worth recording
+> because it is not a convenience: an agent and a person both read and write
+> markdown, and a working memory nobody can review is a memory nobody keeps up.
+>
+> 9. **A format carries what it is for, and says so.** The checkpoint carries
+>    every field the tier has. The markdown document carries the three that are
+>    content — scope, key, value — and nothing else: a deadline and a hit count
+>    are **telemetry**, they change on a read, and a document that carried them
+>    would gain a line in the diff every time somebody looked at it. So markdown
+>    is a *notes* format with notes semantics, and rule 2 ("a reload brings back
+>    exactly the entries that were live") reads, for it, as "a reload brings back
+>    exactly what the document holds".
+>
+> Two failure modes drove the design, and both were already in this document in
+> another form:
+>
+> - **Rule 5 was "a checkpoint that does not fit is refused rather than
+>   half-loaded".** A truncated markdown file still parses, so it had to become
+>   "a document with no end marker is refused rather than read short" — the same
+>   promise, in the format where it is harder to keep.
+> - **Rule 3 was "the clock goes into the checkpoint, and comes back with it".**
+>   The document carries it the same way, in its front matter, for the same
+>   reason: a store reopened on another timeline would find its entries at an age
+>   they never had.
+>
+> What is *not* in the document is the part worth stating plainly: the format
+> cannot hold a value that is nothing but whitespace, and a value whose line
+> starts with `###` would end the entry early. The first is refused by the
+> writer, naming the key; the second is escaped with a backslash, which is
+> markdown's own escape and therefore still renders as the value it holds. A
+> memory that cannot be written exactly is a memory that must not be written at
+> all.
+
 ---
 
 ## The four steps
