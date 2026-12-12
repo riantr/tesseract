@@ -448,6 +448,20 @@ test "a key the document cannot hold is refused" {
 }
 
 ///|
+/// A key with nothing in it is refused by the writer.
+///
+/// An empty key cannot be a heading, so the document cannot carry it — and a
+/// document that carried it under another name would lose the entry.
+test "a key with nothing in it is refused by the writer" {
+  let memory = notes_memory()
+  assert_true(memory.put("", "v"))
+  match @tesseract_memory_db.markdown_of(memory) {
+    Ok(_) => assert_true(false)
+    Err(message) => assert_true(message.contains("no key"))
+  }
+}
+
+///|
 /// A refused write leaves the file as it was.
 ///
 /// The refusal happens before anything is written, so a store that cannot

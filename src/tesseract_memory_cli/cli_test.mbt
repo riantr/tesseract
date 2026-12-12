@@ -218,3 +218,61 @@ test "a command that names one key refuses the words it was given" {
   assert_eq(m.scope("default").get("two"), Some("v2"))
   assert_eq(m.scope("default").get("two words"), Some("v"))
 }
+
+///|
+/// A quoted value is one word too, and the quotes are not part of it.
+///
+/// The value is the rest of the line, so a quoted value is stored without its
+/// quotes: `put a "hello world"` stores `hello world` and not `"hello world"`.
+/// It is the same change the key gets, and it is a change: a value that was
+/// typed with quotes around it comes back without them.
+test "a quoted value is one word too, and the quotes are not part of it" {
+  assert_eq(@tesseract_memory_cli.words_of("put a \"hello world\""), [
+    "put", "a", "hello world",
+  ])
+}
+
+///|
+/// A scope command that names one scope refuses the words it was given.
+///
+/// `scope work extra` used to switch to `work` and say nothing about the word
+/// it had thrown away. Now it refuses, and the reader is in the scope they
+/// were in.
+test "a scope command that names one scope refuses the words it was given" {
+  let options = @tesseract_memory_cli.default_options()
+  let m = @tesseract_memory.new_memory_with_clock(
+    options.config(),
+    @tesseract_memory.memory_clock_manual(0L),
+  )
+  let after = @tesseract_memory_cli.run_command(
+    m,
+    m.scope("default"),
+    "scope work extra",
+    usage(),
+  )
+  assert_eq(after.name(), "default")
+}
+
+///|
+/// An empty key is a word, and the store decides what it holds.
+///
+/// The quoting can make one, and the memory takes it: a key is text, and the
+/// library has no rule against an empty one. The markdown document is a
+/// different matter, and the writer there refuses it.
+test "an empty key is a word, and the store decides what it holds" {
+  assert_eq(@tesseract_memory_cli.words_of("put \"\" v"), ["put", "", "v"])
+  let options = @tesseract_memory_cli.default_options()
+  let m = @tesseract_memory.new_memory_with_clock(
+    options.config(),
+    @tesseract_memory.memory_clock_manual(0L),
+  )
+  ignore(
+    @tesseract_memory_cli.run_command(
+      m,
+      m.scope("default"),
+      "put \"\" v",
+      usage(),
+    ),
+  )
+  assert_eq(m.scope("default").get(""), Some("v"))
+}

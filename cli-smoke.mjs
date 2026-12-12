@@ -452,6 +452,9 @@ function main() {
     // The lookup is exact: the word is in the entries that say it.
     r = run("memory_db", ["--file", "memory.db", "--index", "memory.idx", "index-find cat"], dir);
     check("the index finds the entries that contain the word", r.out.includes("cat -> default/x"), true, r.out + r.err);
+    // A quoted word is one word, so the lookup can be written in quotes.
+    r = run("memory_db", ["--file", "memory.db", "--index", "memory.idx", 'index-find "cat"'], dir);
+    check("a quoted word is one word to the index lookup", r.out.includes("cat -> default/x"), true, r.out + r.err);
     r = run("memory_db", ["--file", "memory.db", "--index", "memory.idx", "index-find zebra"], dir);
     check("...and says so when no entry does", r.out.includes("zebra -> (nothing)"), true, r.out + r.err);
 
