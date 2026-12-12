@@ -108,7 +108,7 @@ way to write a cell directly.
 ## Install
 
 ```sh
-moon add riantr/tesseract@0.1.19
+moon add riantr/tesseract@0.1.20
 ```
 
 That is a **module** dependency, and it belongs in the consumer's `moon.mod`.
@@ -116,7 +116,7 @@ That is a **module** dependency, and it belongs in the consumer's `moon.mod`.
 
 ```toml
 import {
-  "riantr/tesseract@0.1.19",
+  "riantr/tesseract@0.1.20",
 }
 ```
 
@@ -136,7 +136,7 @@ a module and takes **no version at all**. A version in a `moon.pkg` import is
 not a newer spelling — it is an import the toolchain cannot find:
 
 ```
-Cannot find import 'riantr/tesseract/src/tesseract@0.1.19' in my/app/src/thing@0.1.0
+Cannot find import 'riantr/tesseract/src/tesseract@0.1.20' in my/app/src/thing@0.1.0
 ```
 
 The `src/` in the package path is part of the package's name, not a prefix the
@@ -147,7 +147,7 @@ paths — so `riantr/tesseract/src/tesseract_memory` is a package and
 alias, below.
 
 For the same reason there is no `@latest`: the version is parsed as semver, so
-`latest`, `^0.1.19`, `>=0.1.19`, `0.1` and `v0.1.19` are all rejected. A bare
+`latest`, `^0.1.20`, `>=0.1.20`, `0.1` and `v0.1.20` are all rejected. A bare
 `moon add riantr/tesseract` resolves the newest release and pins the concrete
 version it found — that is the "latest" this toolchain has.
 
@@ -172,7 +172,7 @@ package's symbols on under a name of its own.
 are the six executables in the same module — the command line, the file-backed
 store, the short-term memory, the durable memory, the scan database and the
 window. Registry entry:
-[mooncakes.io/docs/riantr/tesseract@0.1.19](https://mooncakes.io/docs/riantr/tesseract@0.1.19).
+[mooncakes.io/docs/riantr/tesseract@0.1.20](https://mooncakes.io/docs/riantr/tesseract@0.1.20).
 
 ### What the release was checked on
 
@@ -190,6 +190,43 @@ exists for, and it is not a cosmetic bump — see below.
 
 0.1.15 was measured on `moon 0.1.20261023`. Moving to 0.1.20261102 is what 0.1.16
 exists for, and it is not a cosmetic bump — see below.
+
+### What changed in 0.1.20
+
+**A durable memory can now be written as a markdown document.** It is a second
+format, not a replacement: the checkpoint still carries every field the tier has
+and is still the format for a memory that expires and evicts.
+
+- **`open_with_format(path, config, clock, format)`** picks the format, and
+  `MemoryFormat` names the two. From the command line, `--format
+  checkpoint|markdown` overrides the guess the path's extension makes — `.md`
+  and `.markdown` are a document, anything else is a checkpoint.
+- **The format is chosen once, at open**, and the store keeps it. There is no
+  way to open a checkpoint and write it back as a document, because the two do
+  not carry the same fields and a store that changed format mid-life would
+  silently drop what the other one holds. A checkpoint opened as markdown is
+  **refused**, not read as an empty memory.
+- **The document is a notes format and says so.** It carries scope, key, value,
+  and the time an entry arrived. It carries no deadline, window, hit count,
+  importance, labels or pin — those are telemetry, they change on a read, and a
+  document that carried them would gain a line in the diff every time somebody
+  looked at it. See [what it costs](#the-markdown-format-and-what-it-costs).
+- **A truncated document is refused rather than read short.** Markdown's one
+  contribution to the failure modes is that a half-written file still parses, so
+  the format ends with a marker and a missing one is an error, not a smaller
+  memory.
+- **`moonbitlang/x/fs` moves into this package's normal imports** to write the
+  file. Its own manifest compiles `file.mbt` and `file_read.mbt` for native,
+  wasm and js, so the markdown format does not cost this package either of its
+  targets.
+
+Measured, not asserted: a hand-written document opened and closed once comes back
+**byte-identical**; thirteen new tests cover the round trip, the refusals and the
+notes defaults; and two mutants were killed — removing the value escape turned
+the round trip red on the entry count, and writing a separating blank before
+every body line turned it red on the value itself.
+
+Public surface: **548** symbols, up from 535, with no signature moved.
 
 ### What changed in 0.1.19
 
