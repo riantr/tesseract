@@ -108,7 +108,7 @@ way to write a cell directly.
 ## Install
 
 ```sh
-moon add riantr/tesseract@0.1.20
+moon add riantr/tesseract@0.1.21
 ```
 
 That is a **module** dependency, and it belongs in the consumer's `moon.mod`.
@@ -116,7 +116,7 @@ That is a **module** dependency, and it belongs in the consumer's `moon.mod`.
 
 ```toml
 import {
-  "riantr/tesseract@0.1.20",
+  "riantr/tesseract@0.1.21",
 }
 ```
 
@@ -136,7 +136,7 @@ a module and takes **no version at all**. A version in a `moon.pkg` import is
 not a newer spelling — it is an import the toolchain cannot find:
 
 ```
-Cannot find import 'riantr/tesseract/src/tesseract@0.1.20' in my/app/src/thing@0.1.0
+Cannot find import 'riantr/tesseract/src/tesseract@0.1.21' in my/app/src/thing@0.1.0
 ```
 
 The `src/` in the package path is part of the package's name, not a prefix the
@@ -147,7 +147,7 @@ paths — so `riantr/tesseract/src/tesseract_memory` is a package and
 alias, below.
 
 For the same reason there is no `@latest`: the version is parsed as semver, so
-`latest`, `^0.1.20`, `>=0.1.20`, `0.1` and `v0.1.20` are all rejected. A bare
+`latest`, `^0.1.21`, `>=0.1.21`, `0.1` and `v0.1.21` are all rejected. A bare
 `moon add riantr/tesseract` resolves the newest release and pins the concrete
 version it found — that is the "latest" this toolchain has.
 
@@ -172,7 +172,7 @@ package's symbols on under a name of its own.
 are the six executables in the same module — the command line, the file-backed
 store, the short-term memory, the durable memory, the scan database and the
 window. Registry entry:
-[mooncakes.io/docs/riantr/tesseract@0.1.20](https://mooncakes.io/docs/riantr/tesseract@0.1.20).
+[mooncakes.io/docs/riantr/tesseract@0.1.21](https://mooncakes.io/docs/riantr/tesseract@0.1.21).
 
 ### What the release was checked on
 
@@ -190,6 +190,57 @@ exists for, and it is not a cosmetic bump — see below.
 
 0.1.15 was measured on `moon 0.1.20261023`. Moving to 0.1.20261102 is what 0.1.16
 exists for, and it is not a cosmetic bump — see below.
+
+### What changed in 0.1.21
+
+**A key can have spaces, and a note can say what it said before.** Two changes to
+the durable memory, one dependency move, and no signature moved.
+
+- **A key with spaces is addressed with quotes, not joined.** `put "two words"
+  value` stores a key that is two words, and `get "two words"` reads it back.
+  Joining the words would have been the easy way — and it would have let `get`
+  find a key that `put` could never create — so the words are kept apart and the
+  quote is the thing that says so. The quoting is deliberately narrow: a `"` only
+  opens a run at the **start** of a word and only if it is **closed**, so a JSON
+  value keeps its own quotes and comes back byte-identical.
+- **A command that names one key refuses the extra words.** `scope a b`,
+  `del a b` and `touch a b` are refused by name — *"scope takes one name, and
+  this is 2"* — rather than silently dropping what they were handed. A silent
+  drop is a defect everywhere else in this repository, and it would have been one
+  here too.
+- **A note keeps what it said before.** The **versions** of an entry are the
+  values it held earlier, newest first, and they live in the document — see
+  [what a note said before](#what-a-note-said-before). A version is made only
+  when the value **changes**: a write that puts the same text back is not a new
+  version, and a ring of copies of one value would answer no question. Four are
+  kept (`VERSION_RING_DEPTH`), and the oldest goes when it does not fit.
+- **A version is history, not content.** It is not live, a search does not find
+  it, it is not counted against the byte budget, and it can never cost a live
+  note its room: a superseded value must not be able to throw away a note that
+  is still there.
+- **The document's format id moved to `markdown-2`.** A document with versions
+  in it is not one an older build can read — it would read the version as part
+  of the value — so the older build refuses it rather than read it wrong. A
+  document an older build wrote is still read.
+- **The checkpoint does not carry the versions.** It is swept to the live set,
+  and a history is not live: a checkpoint store's versions are in memory and not
+  in the file.
+- **The dependency pins are current again**: `proton` and `proton_contract`
+  **0.11.1 → 0.11.5**. The two are version-keyed with `proton_cli`, so the
+  window was re-measured on the new pair.
+
+Measured, not asserted: **469** tests, 26 of them new; **112** CLI smoke checks;
+**45** window checks; the DAST sweep refused all **104** deliverable hostile
+inputs; the public-surface audit reports **0 findings** over **555** symbols.
+Six mutants were killed — inverting the version rule turned **7** tests red,
+dropping the version sections from the writer or from the reader turned **3**
+each, restoring the silent drop and the greedy quote turned **1** each, and
+dropping the line-break check turned **2** red.
+
+Public surface: **555** symbols, up from 548, with no signature moved. The
+seven are `Entry::versions`, `Entry::with_versions`, `VERSION_RING_DEPTH`,
+`Memory::versions_of`, `Scope::versions_of`, `DurableMemory::versions_of` and
+`DurableScope::versions_of`.
 
 ### What changed in 0.1.20
 
@@ -1734,7 +1785,7 @@ translator:
 
 ```markdown
 ---
-tesseract-memory: markdown-1
+tesseract-memory: markdown-2
 clock: manual
 now: 1730000000000
 ---
@@ -2277,10 +2328,10 @@ The gate, and the result it produced for this version:
 | `moon check --target js --deny-warn` | exit 0 |
 | `moon check --target native --deny-warn` | exit 0 |
 | `moon check --target wasm-gc --deny-warn` | exit 0 |
-| `moon test --target wasm --deny-warn` | **428 passed, 0 failed** |
+| `moon test --target wasm --deny-warn` | **469 passed, 0 failed** |
 | `moon build --target wasm` | exit 0 |
 | `typos` (v1.50.3 — the version the workflow pins) | exit 0 |
-| `node cli-smoke.mjs` | **103 passed, 0 failed** |
+| `node cli-smoke.mjs` | **112 passed, 0 failed** |
 | `node gui-smoke.mjs` | **45 passed, 0 failed** |
 
 The release workflow runs the first two check targets plus the test and build; the
