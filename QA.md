@@ -1,11 +1,12 @@
 # QA — a deep sweep across nineteen dimensions
 
-Measured against the tree that ships as **v0.1.19** — the release that moves the
-dependency set forward again, gives the division obligation a contract the
-prover can discharge, and fixes a parser that had never been run against the
-tool it parses. Every number below was produced by a tool in `qa/`, and every tool
-prints where its number came from. A number that could not be measured says so
-instead of carrying an estimate.
+Measured against the tree that ships as **v0.1.21** — the release that lets a key
+have spaces and a note say what it said before. The sweep itself was run against
+the **v0.1.19** tree, and the two **peer analyser** rows (17 and 18) still carry
+that round's numbers, recorded by the analysers' own versions; every other row
+has been re-measured against this release. Every number below was produced by a
+tool in `qa/`, and every tool prints where its number came from. A number that
+could not be measured says so instead of carrying an estimate.
 
 **This round was QA'd by the two published analysers** —
 `riantr/moonbit_static_analysis@0.6.1` and `riantr/LunaFlow@0.1.41` — and the
@@ -117,8 +118,8 @@ license should not change what a consumer's code has to compile against.
 | 10 | **E2E** | **74** commands across **5** CLIs mapped onto **4** layers; **0** exercised by no layer; **5** exercised only by the unit suite; `cmd/sa` is now **driven live** against a real analyst run, which is what found §16's defect | `node qa/e2e.mjs` |
 | 11 | **Coverage** | whole module **3753/5270 = 71.2 %**; libraries **3753/4753 = 79.0 %**; binaries **0/517** | `moon coverage analyze -- -f cobertura`, `node qa/coverage.mjs` |
 | 12 | **Fuzz** | **6** properties × **3000** rounds ≈ **18,000** hostile statements, all pass, error vocabulary closed | `cd qa/fuzz && moon test --target native` |
-| 13 | **Performance** | index rebuild exponent **0.73**, lookup **0.76**; the index's own share **0.29 ms/entry** against the store's **1.33 ms/entry**; checkpoint write **0.16**, size **0.52**; lattice cost **1.06**; opening the store **0.88** | `node qa/perf.mjs` |
-| 14 | **Load** | the durable store over 50 → 400 puts: exponent **1.20** — the cost of a put grows with the store; per-put **4.78 → 8.25 ms** (ratio 1.73×), the range now reaching past the old 255 ceiling. A command against a store of N entries costs one whole checkpoint write: **38 ms** at 50, **74 ms** at 255, **542 ms** at 1000 — the price of the new ceiling. The SQL store's own statements sit below the log clock's resolution (ratio 1.00×, **not resolved**) | `node qa/perf.mjs` |
+| 13 | **Performance** | over **two clean runs**: index rebuild exponent **0.73–0.74**, lookup **0.72–0.76**; the index's own share **0.29–0.35 ms/entry** against the store's **1.33–1.40 ms/entry**; checkpoint write **0.16–0.19**, size **0.52**; lattice cost **1.04–1.06**; opening the store **0.87–0.88** | `node qa/perf.mjs` |
+| 14 | **Load** | the durable store over 50 → 400 puts: exponent **1.20–1.22** — the cost of a put grows with the store; per-put **4.78–5.16 → 8.25–10.70 ms** (ratio 1.73–2.07×), the range now reaching past the old 255 ceiling. A command against a store of N entries costs one whole checkpoint write: **35–38 ms** at 50, **74–86 ms** at 255, **542–619 ms** at 1000 — the price of the new ceiling. The SQL store's own statements sit below the log clock's resolution (ratio 1.00–1.50×, **not resolved**) | `node qa/perf.mjs` |
 | 15 | **Duplicate code** | **27** duplicated blocks / **174** duplicated lines over 74 files (20 blocks in library code, 7 in tests) — four of the library blocks were a fact written out twice, and are now one fact (§16) | `node qa/dup.mjs` |
 | 16 | **Metrics** | this table; and the defects below, with the proof that each one was real | — |
 | 17 | **Peer static analysis** | `moonbit_static_analysis@0.6.1`: 91 files, **81 understood (89.0 %)**, **actionable = 0**; 651 notices, all scope limits; **9** withheld; the 10 partly-read files are one parser blind spot — a **tuple pattern in a `for` header**, of which this package has 38 — and the interface index was rebuilt from the **current** pins this time, not from a stale snapshot | `moonx riantr/moonbit_static_analysis@latest . --extern-iface-dir .repos` |
@@ -1082,8 +1083,10 @@ accessor of the two opaque value types returns the number the contract names.
   store carries the drift answer instead: 1.71× over 50 → 400 puts, exponent
   **1.08**.
 - **The durable store's per-block figures are single samples of a cost the
-  disk decides.** The exponent over the whole run (1.08) is the one that
-  holds; the **7.46 → 12.73 ms** figures move about between runs.
+  disk decides.** The exponent over the whole run (**1.20–1.22** over two clean
+  runs) is the one that holds; the **4.78–5.16 → 8.25–10.70 ms** figures move
+  about between runs, and the record quotes both runs rather than the one that
+  looked better.
 - **The full side-5 lattice cannot be loaded in one process** here: the
   command line exceeds what the platform carries, so the executor's largest
   measured load is 384 rows, not 625.
