@@ -74,7 +74,7 @@
 /// whitespace, a key with no text — is an **error** from the writer rather than
 /// a silent loss. A memory that cannot be written exactly is a memory that must
 /// not be written at all.
-pub const MD_FORMAT_ID : String = "markdown-1"
+pub const MD_FORMAT_ID : String = "markdown-2"
 
 ///|
 /// The last line of a markdown checkpoint, and the proof it was not truncated.
@@ -240,9 +240,20 @@ pub fn markdown_of(memory : @tesseract_memory.Memory) -> Result[String, String] 
         )
       }
       b.write_string("\n### " + key + "\n\n")
-      match write_body(b, entry) {
+      match write_value(b, key, entry.value()) {
         Err(message) => return Err(message)
         Ok(_) => ()
+      }
+      // The versions the entry has had: what it said before, newest first.
+      // They are history and not entries, so they do not count towards
+      // anything the store holds — but they are the reason the document is
+      // worth more than the notes it holds.
+      for version in entry.versions() {
+        b.write_string("\n#### was\n\n")
+        match write_value(b, key, version) {
+          Err(message) => return Err(message)
+          Ok(_) => ()
+        }
       }
     }
   }
@@ -251,7 +262,7 @@ pub fn markdown_of(memory : @tesseract_memory.Memory) -> Result[String, String] 
 }
 
 ///|
-/// One entry's value, as the lines of the document body.
+/// One value, as the lines of the document body.
 ///
 /// The heading above has already emitted the one blank line that separates it
 /// from the value, so exactly one line is written per value line and nothing is
@@ -260,16 +271,17 @@ pub fn markdown_of(memory : @tesseract_memory.Memory) -> Result[String, String] 
 ///
 /// A value of nothing but whitespace is refused rather than written and read
 /// back as `""`, because the reader cannot tell the two apart and the writer is
-/// the half that knows which it was.
-fn write_body(
+/// the half that knows which it was. The key is named, because a note that
+/// cannot be written is a note the reader has to be told about.
+fn write_value(
   b : StringBuilder,
-  entry : @tesseract_memory.Entry,
+  key : String,
+  value : String,
 ) -> Result[Unit, String] {
-  let value = entry.value()
   if value != "" && @tesseract.trim_ws(value) == "" {
     return Err(
       "the value of '" +
-      @tesseract.trim_ws(entry.key()) +
+      @tesseract.trim_ws(key) +
       "' is only whitespace, which the markdown format would read back as empty",
     )
   }
@@ -353,11 +365,11 @@ pub fn parse_markdown(
   if !closed {
     return Err("the front matter is not closed by a second '---' line")
   }
-  if id != MD_FORMAT_ID {
+  if id != "markdown-1" && id != MD_FORMAT_ID {
     return Err(
       "the document carries format '" +
       id +
-      "' and this build reads '" +
+      "' and this build reads 'markdown-1' and '" +
       MD_FORMAT_ID +
       "'",
     )
@@ -384,6 +396,12 @@ pub fn parse_markdown(
   let mut scope = "default"
   let mut key = ""
   let mut body : Array[String] = []
+  // The versions of the entry being read: what it said before, newest first.
+  // A `#### was` heading starts one, and the lines under it are that
+  // version's value rather than the entry's.
+  let mut versions : Array[String] = []
+  let mut version_body : Array[String] = []
+  let mut in_version = false
   let mut seen_trailer = false
   while i < lines.length() {
     let line = lines[i]
@@ -392,21 +410,39 @@ pub fn parse_markdown(
       i = i + 1
       break
     }
-    if @tesseract.starts_with(line, "### ") {
-      finish_entry(entries, scope, key, body, stamp)
+    if @tesseract.starts_with(line, "#### ") {
+      // A version ends where the next one starts.
+      if in_version {
+        versions.push(join_body(version_body))
+        version_body = []
+      }
+      in_version = true
+    } else if @tesseract.starts_with(line, "### ") {
+      finish_entry(entries, scope, key, body, versions, stamp)
       key = @tesseract.trim_ws(@tesseract.slice(line, 4, line.length()))
       body = []
+      versions = []
+      version_body = []
+      in_version = false
     } else if @tesseract.starts_with(line, "## ") {
-      finish_entry(entries, scope, key, body, stamp)
+      finish_entry(entries, scope, key, body, versions, stamp)
       key = ""
       body = []
+      versions = []
+      version_body = []
+      in_version = false
       scope = @tesseract.trim_ws(@tesseract.slice(line, 3, line.length()))
+    } else if in_version {
+      version_body.push(unescape_body_line(line))
     } else {
       body.push(unescape_body_line(line))
     }
     i = i + 1
   }
-  finish_entry(entries, scope, key, body, stamp)
+  if in_version {
+    versions.push(join_body(version_body))
+  }
+  finish_entry(entries, scope, key, body, versions, stamp)
   if !seen_trailer {
     return Err(
       "the document has no end marker, so it was truncated: " +
@@ -423,11 +459,15 @@ pub fn parse_markdown(
 /// A heading with nothing after it is skipped rather than stored under an empty
 /// key: `###` with no text is not a key, and an entry under one could never be
 /// found by the key it claims to have.
+///
+/// The **versions** go with the entry: they are what it said before, and a
+/// document that carries them carries the entry's history with it.
 fn finish_entry(
   entries : Array[@tesseract_memory.Entry],
   scope : String,
   key : String,
   body : Array[String],
+  versions : Array[String],
   stamp : Int64,
 ) -> Unit {
   if key == "" {
@@ -448,7 +488,7 @@ fn finish_entry(
       1.0,
       @tesseract_memory.new_metadata(pairs),
       false,
-    ),
+    ).with_versions(versions),
   )
 }
 

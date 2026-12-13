@@ -187,6 +187,20 @@ pub fn Scope::entry(self : Scope, key : String) -> Entry? {
 }
 
 ///|
+/// The values this key held before, newest first.
+///
+/// These are the **versions** of the entry: the text it held before the text
+/// it holds now. They are not entries — they are not live, a search does not
+/// find them, and they are not counted against the byte budget — and the ring
+/// is empty for a key that has never been written twice.
+pub fn Scope::versions_of(self : Scope, key : String) -> Array[String] {
+  match self.entry(key) {
+    None => []
+    Some(entry) => entry.versions()
+  }
+}
+
+///|
 /// The live keys of this scope, in order.
 pub fn Scope::keys(self : Scope) -> Array[String] {
   self.memory.keys_in(self.name)

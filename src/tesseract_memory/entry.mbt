@@ -1,4 +1,16 @@
 ///|
+/// How many previous values an entry keeps.
+///
+/// The ring is a ring and not a history: a memory that remembered everything a
+/// key had ever said would grow without bound, and the question a caller
+/// actually asks is "what did this say before?" — which four answers.
+///
+/// Four is enough for an agent that rewrites a note once a cycle and wants to
+/// see the last few cycles, and it bounds what one entry can cost at five
+/// values rather than one.
+pub const VERSION_RING_DEPTH : Int32 = 4
+
+///|
 /// One thing the memory remembers.
 ///
 /// The fields are **private**, and the accessors below are how a caller reads
@@ -24,6 +36,11 @@
 /// all. The pin says nothing about expiry: a pinned entry with a lifetime
 /// still dies when its time is up, because "do not evict me" and "never die"
 /// are two different promises.
+///
+/// The entry carries the **versions** it has had: the values it held before
+/// the one it holds now, newest first. A version is history, not content — it
+/// is not live, it is not counted against the byte budget, and it cannot
+/// throw a live entry out to make room for itself.
 pub struct Entry {
   priv scope : String
   priv key : String
@@ -37,6 +54,7 @@ pub struct Entry {
   priv importance : Double
   priv metadata : Metadata
   priv pinned : Bool
+  priv versions : Array[String]
 }
 
 ///|
@@ -140,6 +158,55 @@ pub fn Entry::make(
     importance,
     metadata,
     pinned,
+    versions: [],
+  }
+}
+
+///|
+/// The values this entry held before, newest first.
+///
+/// These are **not** entries: they are not live, they are not counted against
+/// the budget, a search does not find them, and they cannot be evicted — there
+/// is one entry per key, and this is what that entry said before.
+///
+/// The ring is empty for an entry that has never been written twice.
+pub fn Entry::versions(self : Entry) -> Array[String] {
+  let out : Array[String] = []
+  for version in self.versions {
+    out.push(version)
+  }
+  out
+}
+
+///|
+/// The entry with a ring of previous values.
+///
+/// This is how a store that keeps a history puts one back: the entry is built
+/// the ordinary way and the ring is attached to it, so the entry that goes
+/// into the store is the entry that was read.
+///
+/// The ring is bounded — see `VERSION_RING_DEPTH` — and it is history rather
+/// than content: the bytes it takes are not counted against the memory's
+/// budget, so a superseded value can never cost a live entry its room.
+pub fn Entry::with_versions(self : Entry, versions : Array[String]) -> Entry {
+  let ring : Array[String] = []
+  for version in versions {
+    ring.push(version)
+  }
+  {
+    scope: self.scope,
+    key: self.key,
+    value: self.value,
+    added_at: self.added_at,
+    deadline: self.deadline,
+    window_ms: self.window_ms,
+    sliding: self.sliding,
+    last_seen: self.last_seen,
+    hits: self.hits,
+    importance: self.importance,
+    metadata: self.metadata,
+    pinned: self.pinned,
+    versions: ring,
   }
 }
 
@@ -200,6 +267,7 @@ pub fn Entry::touched(self : Entry, now_ms : Int64) -> Entry {
     importance: self.importance,
     metadata: self.metadata,
     pinned: self.pinned,
+    versions: self.versions,
   }
 }
 

@@ -711,6 +711,24 @@ pub fn DurableMemory::entry(
 }
 
 ///|
+/// The values this key held before, in the default scope, newest first.
+///
+/// These are the **versions** of the entry: the text it held before the text
+/// it holds now. They are not entries — they are not live, a search does not
+/// find them, and they are not counted against the byte budget.
+///
+/// A **notes document** carries them, so a store opened as one can answer
+/// "what did this say before?" from the file alone. A **checkpoint** does not:
+/// it is swept to the live set, and a history is not live — so the versions of
+/// a checkpoint store are in memory and not in the file.
+pub fn DurableMemory::versions_of(
+  self : DurableMemory,
+  key : String,
+) -> Array[String] {
+  self.memory.versions_of(key)
+}
+
+///|
 /// The number of live entries.
 pub fn DurableMemory::size(self : DurableMemory) -> Int32 {
   self.memory.size()
@@ -956,6 +974,19 @@ pub fn DurableScope::entry(
   key : String,
 ) -> @tesseract_memory.Entry? {
   self.scope.entry(key)
+}
+
+///|
+/// The values this key held before, in this scope, newest first.
+///
+/// These are the **versions** of the entry: the text it held before the text
+/// it holds now. A **notes document** carries them and a **checkpoint** does
+/// not — see `DurableMemory::versions_of`.
+pub fn DurableScope::versions_of(
+  self : DurableScope,
+  key : String,
+) -> Array[String] {
+  self.scope.versions_of(key)
 }
 
 ///|

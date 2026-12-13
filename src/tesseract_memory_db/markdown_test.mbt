@@ -63,7 +63,7 @@ test "every value the store can hold round-trips exactly" {
     Err(message) => abort("the memory could not be rendered: " + message)
   }
   // The document has to look like the format it claims to be.
-  assert_true(doc.has_prefix("---\ntesseract-memory: markdown-1\n"))
+  assert_true(doc.has_prefix("---\ntesseract-memory: markdown-2\n"))
   assert_true(doc.has_suffix("<!-- tesseract-memory: end -->\n"))
   let back = match @tesseract_memory_db.parse_markdown(doc, 1000L) {
     Ok(d) => d
@@ -145,11 +145,21 @@ test "a hand-written document parses with notes semantics" {
 ///|
 /// A document that is not this format is refused, and says why.
 test "a document with the wrong format id or clock is refused" {
-  let wrong_id = "---\ntesseract-memory: markdown-2\nclock: system\n---\n<!-- tesseract-memory: end -->\n"
+  let wrong_id = "---\ntesseract-memory: markdown-9\nclock: system\n---\n<!-- tesseract-memory: end -->\n"
   match @tesseract_memory_db.parse_markdown(wrong_id, 0L) {
     Ok(_) => assert_true(false)
-    Err(message) => assert_true(message.contains("markdown-2"))
+    Err(message) => assert_true(message.contains("markdown-9"))
   }
+  // A document an older build wrote is still read: the format grew, and a
+  // build that reads both is the one that can open a file either of them
+  // wrote.
+  let old_id = "---\ntesseract-memory: markdown-1\nclock: system\n---\n\n## default\n\n### k\n\nvalue\n<!-- tesseract-memory: end -->\n"
+  let doc = match @tesseract_memory_db.parse_markdown(old_id, 0L) {
+    Ok(d) => d
+    Err(message) =>
+      abort("a document an older build wrote did not parse: " + message)
+  }
+  assert_eq(doc.entries().length(), 1)
   let no_clock = "---\ntesseract-memory: markdown-1\n---\n<!-- tesseract-memory: end -->\n"
   match @tesseract_memory_db.parse_markdown(no_clock, 0L) {
     Ok(_) => assert_true(false)
@@ -312,7 +322,7 @@ test "a markdown store writes a file and reads it back" {
   assert_eq(store.get("k"), Some("v"))
   assert_true(@xfs.path_exists(path))
   let text = @xfs.read_file_to_string(path)
-  assert_true(text.has_prefix("---\ntesseract-memory: markdown-1\n"))
+  assert_true(text.has_prefix("---\ntesseract-memory: markdown-2\n"))
   assert_true(text.has_suffix("<!-- tesseract-memory: end -->\n"))
   // Reopening by the path's own name is what a person does, and it has to land
   // in the markdown format without being told.
@@ -459,6 +469,104 @@ test "a key with nothing in it is refused by the writer" {
     Ok(_) => assert_true(false)
     Err(message) => assert_true(message.contains("no key"))
   }
+}
+
+///|
+/// The versions of an entry round-trip through the document.
+///
+/// A note that has been rewritten keeps what it said before, and the document
+/// is where that history lives: the version is written under a heading of its
+/// own, and read back as the version it was.
+test "the versions of an entry round-trip through the document" {
+  let memory = notes_memory()
+  assert_true(memory.put("k", "first"))
+  assert_true(memory.put("k", "second"))
+  let doc = match @tesseract_memory_db.markdown_of(memory) {
+    Ok(text) => text
+    Err(message) => abort("the memory could not be rendered: " + message)
+  }
+  // The version is in the document, under a heading of its own.
+  assert_true(doc.contains("### k\n\nsecond\n\n#### was\n\nfirst\n"))
+  let back = match @tesseract_memory_db.parse_markdown(doc, 1000L) {
+    Ok(d) => d
+    Err(message) => abort("the document did not parse back: " + message)
+  }
+  let entry = match find_entry(back.entries(), "k") {
+    None => abort("the entry did not come back")
+    Some(e) => e
+  }
+  assert_eq(entry.value(), "second")
+  assert_eq(entry.versions(), ["first"])
+}
+
+///|
+/// A document with a version in it parses, and comes back byte-identical.
+///
+/// An agent that keeps its own notes may write the history itself, and the
+/// reader has to read it the way it reads the writer's own — down to the byte.
+test "a document with a version in it parses and comes back byte-identical" {
+  let doc = "---\ntesseract-memory: markdown-2\nclock: manual\nnow: 1000\n---\n\n## default\n\n### k\n\nnow\n\n#### was\n\nbefore\n\n<!-- tesseract-memory: end -->\n"
+  let parsed = match @tesseract_memory_db.parse_markdown(doc, 0L) {
+    Ok(d) => d
+    Err(message) => abort("the document did not parse: " + message)
+  }
+  let entry = match find_entry(parsed.entries(), "k") {
+    None => abort("the entry did not come back")
+    Some(e) => e
+  }
+  assert_eq(entry.value(), "now")
+  assert_eq(entry.versions(), ["before"])
+  // And it comes back out the way it went in.
+  let memory = notes_memory()
+  match @tesseract_memory_db.load_markdown_into(memory, doc) {
+    Ok(_) => ()
+    Err(message) => abort("the document did not load: " + message)
+  }
+  let again = match @tesseract_memory_db.markdown_of(memory) {
+    Ok(text) => text
+    Err(message) => abort("the memory could not be rendered: " + message)
+  }
+  assert_eq(again, doc)
+}
+
+///|
+/// A store writes its versions to the file and reads them back.
+///
+/// The ring lives in the memory and the document is what carries it, so the
+/// path that matters is the whole one: write the key twice, save the file,
+/// open it again, and ask what it said before.
+test "a store writes its versions to the file and reads them back" {
+  let path = scratch_md("versions")
+  remove(path)
+  let store = match
+    @tesseract_memory_db.open_with_format(
+      path,
+      config(10),
+      @tesseract_memory.memory_clock_manual(500L),
+      @tesseract_memory_db.Markdown,
+    ) {
+    Ok(s) => s
+    Err(message) => abort("the store did not open: " + message)
+  }
+  match store.put("k", "first") {
+    Ok(_) => ()
+    Err(message) => abort("the first write failed: " + message)
+  }
+  match store.put("k", "second") {
+    Ok(_) => ()
+    Err(message) => abort("the second write failed: " + message)
+  }
+  // The file holds both: the value and the version.
+  let text = @xfs.read_file_to_string(path)
+  assert_true(text.contains("### k\n\nsecond\n\n#### was\n\nfirst\n"))
+  // And it comes back out of the file.
+  let again = match @tesseract_memory_db.open(path, config(10)) {
+    Ok(s) => s
+    Err(message) => abort("the store did not reopen: " + message)
+  }
+  assert_eq(again.get("k"), Some("second"))
+  assert_eq(again.versions_of("k"), ["first"])
+  remove(path)
 }
 
 ///|

@@ -584,6 +584,34 @@ fn entry_bytes(entry : Entry) -> Int64 {
 }
 
 ///|
+/// The ring an entry carries after a write.
+///
+/// A version is made when the **value changes**: a write that puts the same
+/// text back is not a new version, and a ring full of copies of one value
+/// would answer no question.
+///
+/// The value that was there goes in front of the versions that were there
+/// before it, and the ring is bounded — the oldest version goes when it does
+/// not fit.
+fn versions_after(previous : Entry?, value : String) -> Array[String] {
+  match previous {
+    None => []
+    Some(old) => {
+      let ring : Array[String] = []
+      if old.value != value {
+        ring.push(old.value)
+      }
+      for version in old.versions {
+        if ring.length() < VERSION_RING_DEPTH {
+          ring.push(version)
+        }
+      }
+      ring
+    }
+  }
+}
+
+///|
 /// The number of live entries, over every scope.
 fn Memory::entry_count(self : Memory) -> Int32 {
   let mut total = 0
@@ -740,6 +768,20 @@ pub fn Memory::entry(self : Memory, key : String) -> Entry? {
 }
 
 ///|
+/// The values this key held before, in the default scope, newest first.
+///
+/// These are the **versions** of the entry: the text it held before the text
+/// it holds now. They are not entries — they are not live, a search does not
+/// find them, and they are not counted against the byte budget — and the ring
+/// is empty for a key that has never been written twice.
+pub fn Memory::versions_of(self : Memory, key : String) -> Array[String] {
+  match self.entry(key) {
+    None => []
+    Some(entry) => entry.versions()
+  }
+}
+
+///|
 /// Forget everything, in every scope.
 ///
 /// The statistics are not reset: a memory that has served two thousand
@@ -788,7 +830,8 @@ fn Memory::put_in(
   if self.config.max_bytes > 0L && total_bytes > self.config.max_bytes {
     return false
   }
-  let already = self.lookup(scope, key) is Some(_)
+  let previous = self.lookup(scope, key)
+  let already = previous is Some(_)
   if !self.make_room(scope, key, total_bytes, !already) {
     return false
   }
@@ -805,6 +848,7 @@ fn Memory::put_in(
     importance: spec.importance,
     metadata: spec.metadata,
     pinned: spec.pinned,
+    versions: versions_after(previous, value),
   })
   self.stats.puts = self.stats.puts + 1L
   if already {
@@ -936,6 +980,7 @@ fn Memory::pin_in(
         importance: entry.importance,
         metadata: entry.metadata,
         pinned,
+        versions: entry.versions,
       })
       true
     }

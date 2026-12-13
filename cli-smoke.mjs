@@ -203,6 +203,20 @@ function main() {
     check("a command that names one key refuses the extra words", r.err.includes("takes one key"), true, r.out + r.err);
     check("and the key it could have deleted is still there", r.out.includes("two words -> hello"), true, r.out + r.err);
 
+    // What a key said before. The current value comes first and the versions
+    // follow it, newest first.
+    r = run("memory", ["--manual-clock", "put k first", "put k second", "versions k"], dir);
+    check("the value a key holds now comes first", r.out.includes("k -> second"), true, r.out + r.err);
+    check("and what it said before comes after it", r.out.includes("k was -> first"), true, r.out + r.err);
+
+    // A notes file carries the versions, so the file alone can answer what a
+    // key said before. A checkpoint does not: it is swept to the live set.
+    r = run("memory_db", ["--file", "versions.md", "put k first", "put k second", "versions k"], dir);
+    check("a notes file carries the versions", r.out.includes("k was -> first"), true, r.out + r.err);
+    check("and the file holds them", fs.readFileSync(path.join(dir, "versions.md"), "utf8").includes("#### was"), true, r.out + r.err);
+    r = run("memory_db", ["--file", "versions.db", "put k first", "put k second", "versions k"], dir);
+    check("a checkpoint keeps the versions in memory", r.out.includes("k was -> first"), true, r.out + r.err);
+
     r = run("memory", ["--manual-clock", "put a hello --ttl 1000", "get a", "advance 1000", "get a"], dir);
     check("a value is there before its TTL is up", r.out.includes("a -> hello"), true, r.out + r.err);
     check("and gone after", r.out.includes("a -> (nothing)"), true, r.out + r.err);

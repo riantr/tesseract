@@ -1801,13 +1801,66 @@ command that names **one** key (`get`, `del`, `touch`, `pin`, `unpin`) refuses
 the words it was given rather than acting on the first one and saying nothing
 about the rest: `del two words` says what is wrong and deletes nothing.
 
-Verified rather than asserted: a hand-written document read once and written back
-is **byte-identical**, and a value the document cannot carry — one that is
-nothing but whitespace — is **refused by the writer**, naming the key, rather
+Verified rather than asserted: a hand-written **markdown-2** document read once and
+written back is **byte-identical**, and a value the document cannot carry — one that
+is nothing but whitespace — is **refused by the writer**, naming the key, rather
 than written and read back as something else. A **key** the document cannot
 carry is refused the same way: a key with a line break in it, or with spaces
 around it, would come back under a different name, so the writer says so
 instead of writing a heading that means something else.
+
+### What a note said before
+
+A note that is rewritten keeps what it said before. The **versions** of an entry
+are the values it held earlier, newest first, and they live in the document:
+
+```markdown
+### where the build lives
+
+in src/
+
+#### was
+
+in /srv/repo
+```
+
+`#### was` starts a version, and the lines under it are that version's value. The
+order in the file is the order of the history: there is no index and no pointer
+to keep in step with anything.
+
+Four versions are kept and the oldest goes when it does not fit
+(`VERSION_RING_DEPTH`). A write that puts the **same** value back is not a new
+version — the value did not change, so there is nothing to remember, and a ring
+full of copies of one value would answer no question.
+
+The versions are **history, not content**. A version is not live, a search does
+not find it, it is not counted against the byte budget, and it can never cost a
+live note its room: a superseded value must not be able to throw away a note
+that is still there. Only the current version is alive.
+
+Ask for them from the shell:
+
+```sh
+moon run cmd/memory_db --target native -- --file working.md "put where /srv/repo" "put where in src/" "versions where"
+```
+
+```
+where -> in src/
+where was -> in /srv/repo
+```
+
+**The format id moved to `markdown-2`.** A document with versions in it is not
+a document an older build can read: it would read the version as part of the
+value. So the older build refuses it — *"the document carries format
+'markdown-2' and this build reads 'markdown-1'"* — rather than read it wrong. A
+document an older build wrote is still read, so a file either of them wrote
+opens; it comes back as a `markdown-2` document, because the id names the
+format and not the content.
+
+**The checkpoint does not carry the versions.** It is swept to the live set, and
+a history is not live: the versions of a checkpoint store are in memory and not
+in the file, and a reload brings back the live set alone. A history is what a
+note is for, and the note is what the document is for.
 
 ### The SQL index
 

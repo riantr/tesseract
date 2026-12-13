@@ -809,3 +809,34 @@ test "the checkpoint is a core lattice the adapter can read back" {
   assert_eq(cell.key, "a")
   remove(path)
 }
+
+///|
+/// A checkpoint does not carry the versions, and a notes document does.
+///
+/// The checkpoint is swept to the live set, and a history is not live — so the
+/// versions of a checkpoint store are in memory and not in the file, and a
+/// reload brings back the live set alone. The notes format is the one whose
+/// purpose a history serves, so it carries them.
+test "a checkpoint does not carry the versions, and a notes document does" {
+  let db = scratch("no-versions")
+  remove(db)
+  let store = open_at(db, 10, 100L)
+  match store.put("k", "first") {
+    Ok(_) => ()
+    Err(message) => abort("the first write failed: " + message)
+  }
+  match store.put("k", "second") {
+    Ok(_) => ()
+    Err(message) => abort("the second write failed: " + message)
+  }
+  // The versions are in memory.
+  assert_eq(store.versions_of("k"), ["first"])
+  // And they are not in the file: a reload brings back the live set.
+  match store.reload() {
+    Ok(_) => ()
+    Err(message) => abort("the reload failed: " + message)
+  }
+  assert_eq(store.versions_of("k"), [])
+  assert_eq(store.get("k"), Some("second"))
+  remove(db)
+}

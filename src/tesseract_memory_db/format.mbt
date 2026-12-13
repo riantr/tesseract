@@ -89,6 +89,10 @@ fn decode_header(
 
 ///|
 /// One entry, as the JSON object a cell holds.
+///
+/// The **versions** are not among the fields: the checkpoint is swept to the
+/// live set, and a history is not live. The notes format is the one that
+/// carries them, because a history is what a note is for.
 fn encode_entry(entry : @tesseract_memory.Entry) -> String {
   let obj : Map[String, @json.Json] = Map([])
   obj.set("scope", @json.to_json(entry.scope()))

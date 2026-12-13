@@ -474,6 +474,7 @@ pub fn print_help(u : Usage) -> Unit {
   )
   out("  put <key> <value...> --pinned         never evict it to make room")
   out("  get <key>                 read a value")
+  out("  versions <key>            what this key said before")
   out("  del <key>                 forget a key")
   out("  touch <key>               refresh a key without reading it")
   out("  pin <key>                 never evict this key to make room")
@@ -634,6 +635,24 @@ fn command(
     match value {
       None => out(key + " -> (nothing)")
       Some(v) => out(key + " -> " + v)
+    }
+    return
+  }
+  if verb == "versions" {
+    let key = match key_of(words, "versions") {
+      None => return
+      Some(k) => k
+    }
+    // The entry is read rather than fetched: asking what a key said before is
+    // not a use of it, and a report should not change what it reports.
+    match scope.entry(key) {
+      None => out(key + " -> (nothing)")
+      Some(entry) => {
+        out(key + " -> " + entry.value())
+        for version in entry.versions() {
+          out(key + " was -> " + version)
+        }
+      }
     }
     return
   }

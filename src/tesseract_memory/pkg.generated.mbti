@@ -4,6 +4,8 @@ package "riantr/tesseract/src/tesseract_memory"
 // Values
 pub const KIND_LABEL : String = "kind"
 
+pub const VERSION_RING_DEPTH : Int32 = 4
+
 pub fn containment(String, String) -> Double
 
 pub fn cosine(String, String) -> Double
@@ -122,7 +124,9 @@ pub fn Entry::scope(Self) -> String
 pub fn Entry::sliding(Self) -> Bool
 pub fn Entry::touched(Self, Int64) -> Self
 pub fn Entry::value(Self) -> String
+pub fn Entry::versions(Self) -> Array[String]
 pub fn Entry::window_ms(Self) -> Int64
+pub fn Entry::with_versions(Self, Array[String]) -> Self
 
 pub struct EntrySpec {
   ttl : Ttl
@@ -197,6 +201,7 @@ pub fn Memory::stats(Self) -> Stats
 pub fn Memory::sweep(Self) -> Int64
 pub fn Memory::touch(Self, String) -> Bool
 pub fn Memory::unpin(Self, String) -> Bool
+pub fn Memory::versions_of(Self, String) -> Array[String]
 
 pub enum MemoryClock {
   System
@@ -266,6 +271,7 @@ pub fn Scope::size(Self) -> Int32
 pub fn Scope::size_bytes(Self) -> Int64
 pub fn Scope::touch(Self, String) -> Bool
 pub fn Scope::unpin(Self, String) -> Bool
+pub fn Scope::versions_of(Self, String) -> Array[String]
 
 pub enum Similarity {
   Jaccard

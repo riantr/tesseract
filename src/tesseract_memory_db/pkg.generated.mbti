@@ -10,7 +10,7 @@ pub const FORMAT_VERSION : Int64 = 1
 
 pub const HEADER_KEY : String = "tesseract-memory"
 
-pub const MD_FORMAT_ID : String = "markdown-1"
+pub const MD_FORMAT_ID : String = "markdown-2"
 
 pub const MD_TRAILER : String = "<!-- tesseract-memory: end -->"
 
@@ -64,6 +64,7 @@ pub fn DurableMemory::stats(Self) -> @tesseract_memory.Stats
 pub fn DurableMemory::sweep(Self) -> Result[Int64, String]
 pub fn DurableMemory::touch(Self, String) -> Result[Bool, String]
 pub fn DurableMemory::unpin(Self, String) -> Result[Bool, String]
+pub fn DurableMemory::versions_of(Self, String) -> Array[String]
 
 pub struct DurableScope {
   // private fields
@@ -84,6 +85,7 @@ pub fn DurableScope::search(Self, String, Int32) -> Array[@tesseract_memory.Hit]
 pub fn DurableScope::size(Self) -> Int32
 pub fn DurableScope::touch(Self, String) -> Result[Bool, String]
 pub fn DurableScope::unpin(Self, String) -> Result[Bool, String]
+pub fn DurableScope::versions_of(Self, String) -> Array[String]
 
 pub struct MarkdownDoc {
   clock_is_manual : Bool

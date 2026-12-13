@@ -190,6 +190,38 @@ holds at most **255 entries** — one cell for the header, one for each entry.
 > store holding a multi-word key, reads the document off the disk, and opens
 > the file again — the key has to survive all three, or the path is not a path.
 
+> **Amended again — the notes format grew a shape, and a version is history
+> rather than content.** Two rules came out of it:
+>
+> 11. **A format grows its id when it grows a shape.** The notes document can
+>     now carry the versions of an entry, and a build that does not know that
+>     shape would read a version as part of the value — silently, in the middle
+>     of somebody's note. So the id moved from `markdown-1` to `markdown-2`:
+>     the older build refuses such a document and says which ids it reads, and
+>     a document the older build wrote is still read. **The refusal is the
+>     point** — a format that grew must not be read by a build that does not
+>     know it, and the mutation that proves it is the reader with the version
+>     heading turned off, which turns a value into
+>     `"second\n\n#### was\n\nfirst"`.
+>
+> 12. **A version is history, and history is not content.** A version is not
+>     live, a search does not find it, it is not counted against the byte
+>     budget, and it can never cost a live entry its room. The last one is the
+>     one that was argued about: counting the versions would let an old value
+>     throw away a note that is still there, which is a worse lie than a
+>     budget that does not count them — and the budget is about what the
+>     memory holds **alive**, which is exactly what a version is not.
+>
+> The ring is four deep, because the question a caller asks is "what did this
+> say before?" and four answers it. A write that puts the **same** value back
+> is not a new version: the value did not change, so there is nothing to
+> remember, and a ring full of copies of one value would answer no question.
+>
+> And the checkpoint carries none of it. It is swept to the live set, and a
+> history is not live — so the versions of a checkpoint store are in memory and
+> not in the file. A history is what a note is for, and the note is what the
+> document is for.
+
 ---
 
 ## The four steps
