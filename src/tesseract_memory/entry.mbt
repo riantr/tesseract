@@ -1,13 +1,17 @@
 ///|
-/// How many previous values an entry keeps.
+/// How many previous values a **write** keeps.
 ///
 /// The ring is a ring and not a history: a memory that remembered everything a
 /// key had ever said would grow without bound, and the question a caller
 /// actually asks is "what did this say before?" — which four answers.
 ///
 /// Four is enough for an agent that rewrites a note once a cycle and wants to
-/// see the last few cycles, and it bounds what one entry can cost at five
+/// see the last few cycles, and it bounds what one write can cost at five
 /// values rather than one.
+///
+/// A **document** may carry more than this: the reader keeps what the
+/// document says, so a hand-written document comes back the way it went in.
+/// The depth is a bound on what a write makes, not on what a document holds.
 pub const VERSION_RING_DEPTH : Int32 = 4
 
 ///|

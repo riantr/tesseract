@@ -530,6 +530,24 @@ test "a document with a version in it parses and comes back byte-identical" {
 }
 
 ///|
+/// A version the document cannot carry refuses the whole document.
+///
+/// A version is a value like any other, and the document refuses a value that
+/// is nothing but whitespace — so a ring that holds one refuses the write
+/// rather than writing a document that would come back shorter than the
+/// memory.
+test "a version the document cannot carry refuses the whole document" {
+  let memory = notes_memory()
+  assert_true(memory.put("k", "   "))
+  assert_true(memory.put("k", "second"))
+  // The ring holds the whitespace-only value, and the document cannot carry it.
+  match @tesseract_memory_db.markdown_of(memory) {
+    Ok(_) => abort("a document that cannot carry a version was written")
+    Err(message) => assert_true(message.contains("whitespace"))
+  }
+}
+
+///|
 /// A store writes its versions to the file and reads them back.
 ///
 /// The ring lives in the memory and the document is what carries it, so the

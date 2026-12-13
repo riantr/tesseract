@@ -254,6 +254,35 @@ test "a scope command that names one scope refuses the words it was given" {
 }
 
 ///|
+/// Asking what a key said before is not a use of it.
+///
+/// A report should not change what it reports: the versions command reads the
+/// entry without counting a hit, so a store that is being watched is not being
+/// warmed by the watching. A `get` is a use, and it says so.
+test "asking what a key said before is not a use of it" {
+  let options = @tesseract_memory_cli.default_options()
+  let m = @tesseract_memory.new_memory_with_clock(
+    options.config(),
+    @tesseract_memory.memory_clock_manual(0L),
+  )
+  let scope = m.scope("default")
+  ignore(@tesseract_memory_cli.run_command(m, scope, "put k value", usage()))
+  ignore(@tesseract_memory_cli.run_command(m, scope, "versions k", usage()))
+  let after = match m.entry("k") {
+    None => abort("the entry did not come back")
+    Some(e) => e
+  }
+  assert_eq(after.hits(), 0L)
+  // And a read is a use.
+  ignore(@tesseract_memory_cli.run_command(m, scope, "get k", usage()))
+  let read = match m.entry("k") {
+    None => abort("the entry did not come back")
+    Some(e) => e
+  }
+  assert_eq(read.hits(), 1L)
+}
+
+///|
 /// An empty key is a word, and the store decides what it holds.
 ///
 /// The quoting can make one, and the memory takes it: a key is text, and the

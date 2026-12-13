@@ -426,6 +426,11 @@ pub fn Memory::put_spec(
 /// not counted: they are the name of an entry rather than its content, and the
 /// number of keys is bounded by the capacity.
 ///
+/// The **versions** are not counted either, and that is a decision rather than
+/// an oversight: a version is history and not content, so counting it would
+/// let a superseded value cost a live entry its room. The number this returns
+/// is what the memory holds **alive**, which is what the budget is about.
+///
 /// This is the **store's** total, because the budget is the store's — it is
 /// the number to compare with `max_bytes`.
 pub fn Memory::size_bytes(self : Memory) -> Int64 {
