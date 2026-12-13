@@ -36,8 +36,8 @@ preferred_target = "wasm"
 description = "Tiny multi-key JSON value database over a 4D sudoku lattice (1..215 cells per axis, 81 by default), with a SQL surface and sudoku digit constraints."
 
 import {
-  "moonbit-community/proton@0.11.1",
-  "moonbit-community/proton_contract@0.11.1",
+  "moonbit-community/proton@0.11.5",
+  "moonbit-community/proton_contract@0.11.5",
   "moonbit-community/sqlite3@0.2.5",
   "moonbitlang/async@0.22.11",
   "moonbitlang/x@0.5.10",
