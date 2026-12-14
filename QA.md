@@ -1037,6 +1037,17 @@ accessor of the two opaque value types returns the number the contract names.
   0.1.17, and it is run after every publish for that reason. Not audited: the
   probe covers the checkpoint contract's refusals, the round trip and the
   accessors of the two opaque value types — not the 555 symbols.
+- **0.1.15 and 0.1.17 are still published, and that is a decision rather than an
+  oversight.** Both were measured on a toolchain the core has since moved under
+  — 0.1.16 and 0.1.18 are the releases that made that same code buildable again
+  — so a consumer on the current toolchain cannot build against either of them.
+  The registry reports **0.1.15 and 0.1.17 as published and not yanked**, and
+  they are left that way: `moon deprecate` applies to **every** version of a
+  module at once, so there is no way to mark two versions without marking all
+  of them, and deprecation does not affect version selection — it only warns.
+  Marking the working releases deprecated to warn about two broken ones would be
+  a worse lie than leaving the list alone. The README says so where a reader
+  will meet it.
 - **The 3 `LOW` findings against the published artifact are about the
   registry's index, not about the module's code.** They name `cmd/*` types that
   no consumer can reach, because an executable package cannot be imported at

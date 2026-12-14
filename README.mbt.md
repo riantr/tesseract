@@ -191,6 +191,18 @@ exists for, and it is not a cosmetic bump — see below.
 0.1.15 was measured on `moon 0.1.20261023`. Moving to 0.1.20261102 is what 0.1.16
 exists for, and it is not a cosmetic bump — see below.
 
+**0.1.15 and 0.1.17 stay published, and are not deprecated.** Both were measured
+on a toolchain the core has since moved under, so a consumer on the current
+toolchain cannot build against either of them; 0.1.16 and 0.1.18 are the
+releases that made that same code buildable again. They are left exactly as they
+are, and the reason is worth stating rather than leaving to a reader's guess:
+the toolchain's `moon deprecate` applies to **every** version of a module at
+once, so there is no way to mark two versions without marking all of them, and
+marking the working releases deprecated to warn about two broken ones would be
+a worse lie than leaving the list alone. Deprecation does not affect version
+selection either — it only warns — so the thing a reader needs is this sentence
+and the version list, not a flag on the registry.
+
 ### What changed in 0.1.21
 
 **A key can have spaces, and a note can say what it said before.** Two changes to
