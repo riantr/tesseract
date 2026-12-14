@@ -108,7 +108,7 @@ way to write a cell directly.
 ## Install
 
 ```sh
-moon add riantr/tesseract@0.1.21
+moon add riantr/tesseract@0.1.22
 ```
 
 That is a **module** dependency, and it belongs in the consumer's `moon.mod`.
@@ -116,7 +116,7 @@ That is a **module** dependency, and it belongs in the consumer's `moon.mod`.
 
 ```toml
 import {
-  "riantr/tesseract@0.1.21",
+  "riantr/tesseract@0.1.22",
 }
 ```
 
@@ -136,7 +136,7 @@ a module and takes **no version at all**. A version in a `moon.pkg` import is
 not a newer spelling — it is an import the toolchain cannot find:
 
 ```
-Cannot find import 'riantr/tesseract/src/tesseract@0.1.21' in my/app/src/thing@0.1.0
+Cannot find import 'riantr/tesseract/src/tesseract@0.1.22' in my/app/src/thing@0.1.0
 ```
 
 The `src/` in the package path is part of the package's name, not a prefix the
@@ -147,7 +147,7 @@ paths — so `riantr/tesseract/src/tesseract_memory` is a package and
 alias, below.
 
 For the same reason there is no `@latest`: the version is parsed as semver, so
-`latest`, `^0.1.21`, `>=0.1.21`, `0.1` and `v0.1.21` are all rejected. A bare
+`latest`, `^0.1.22`, `>=0.1.22`, `0.1` and `v0.1.22` are all rejected. A bare
 `moon add riantr/tesseract` resolves the newest release and pins the concrete
 version it found — that is the "latest" this toolchain has.
 
@@ -172,7 +172,7 @@ package's symbols on under a name of its own.
 are the six executables in the same module — the command line, the file-backed
 store, the short-term memory, the durable memory, the scan database and the
 window. Registry entry:
-[mooncakes.io/docs/riantr/tesseract@0.1.21](https://mooncakes.io/docs/riantr/tesseract@0.1.21).
+[mooncakes.io/docs/riantr/tesseract@0.1.22](https://mooncakes.io/docs/riantr/tesseract@0.1.22).
 
 ### What the release was checked on
 
@@ -202,6 +202,42 @@ marking the working releases deprecated to warn about two broken ones would be
 a worse lie than leaving the list alone. Deprecation does not affect version
 selection either — it only warns — so the thing a reader needs is this sentence
 and the version list, not a flag on the registry.
+
+### What changed in 0.1.22
+
+**A memory can have branches, and a document whose clock stood at zero can be
+read again.** One new layer on the memory, one published defect fixed, and no
+signature moved.
+
+- **A branch is a parent edge and an environment of its own.**
+  `Memory::fork(name)` forks the environment the memory is in into a new
+  branch — a **full copy** at the fork point — and `Memory::switch_branch(name)`
+  works in another branch **in place**. Each branch has its own entries, its own
+  byte total, and spends the capacity and the byte budget **for itself**: a
+  write into a branch evicts inside that branch, never in the line it was forked
+  from. `Memory::ancestors(name)` walks the chain of parents back to `main`;
+  `Memory::branch(name)` and `Memory::branches()` read one or all of them. The
+  clock and the counters stay the store's. See [Branches](#branches).
+- **The commands grew three verbs**: `fork <name>`, `branch [<name>]` and
+  `branches` in `cmd/memory`.
+- **A file carries one environment, so a durable store refuses a branch.** The
+  refusal is in the store's `flush` — the one place every write to the file goes
+  through — and in `DurableScope::act`, `DurableScope::clear` and
+  `DurableMemory::reload`, and `cmd/memory_db` refuses the branch commands. A
+  branch written into the file would come back as a plain set of entries with
+  the edge to its parent lost.
+- **A markdown document whose manual clock stood at zero can be read again.**
+  This fixes a defect in the published 0.1.21: `cmd/memory_db --manual-clock`
+  starts its clock at zero and writes `now: 0`, and the reader treated a zero as
+  "the document gives no instant", so the file it had just written could not be
+  read back. Zero is a real instant, and the reader now tells the two apart.
+- **The dependency pins are unchanged** — all six were current when the release
+  was cut.
+
+**Not in this release:** the branches do not survive the process (a durable
+format that carries the edges is separate work, with its own format id), and
+there is no merge. The public surface is **566** symbols, up from 555, with no
+signature moved; the suite is **499** tests, 30 of them new.
 
 ### What changed in 0.1.21
 
@@ -1360,9 +1396,7 @@ looks in all of them at once — each hit prefixed with the scope it is in.
 
 ### Branches
 
-> **This is in the working tree and in no published version yet.** The install
-> line above still names **0.1.21**, which does not have it — it ships with the
-> next release. The whole of it is in [`LOOP12.md`](LOOP12.md).
+> **This ships with 0.1.22.** The whole of it is in [`LOOP12.md`](LOOP12.md).
 
 A **branch** is a line of the memory's development. It has two things: the
 **parent edge** that says which line it was forked from, and the **environment**
