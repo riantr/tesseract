@@ -1,8 +1,9 @@
 # QA — a deep sweep across twenty-one dimensions
 
-Measured against the tree that ships as **v0.1.21** — the release that lets a key
-have spaces and a note say what it said before — and then against the tree that
-follows it, which adds the **branches** (`LOOP12.md`) and is not released yet.
+Measured against the tree that ships as **v0.1.22** — the release that adds the
+**branches** (`LOOP12.md`) and lets a document whose clock stood at zero be read
+again — after the tree that shipped as **v0.1.21**, the release that lets a key
+have spaces and a note say what it said before.
 The sweep itself was run against the **v0.1.19** tree, and the two **peer
 analyser** rows (17 and 18) still carry that round's numbers, recorded by the
 analysers' own versions; every other row has been re-measured against this
@@ -10,16 +11,15 @@ tree. Every number below was produced by a tool in `qa/`, and every tool prints
 where its number came from. A number that could not be measured says so instead
 of carrying an estimate.
 
-**The branch rows are ahead of the registry.** The branches are in the working
-tree and in no published version, so the symbol counts (rows 6 and 7) and the
-test count (row 4) are the **tree's**, not 0.1.21's — and row 7 says so in the
-place a reader would look for it: the **11** symbols in the drift are the branch
-API, and they are what the next release reconciles. The rows that measure
-behaviour the branches do not change (integration, Gherkin, E2E, DAST, SAST,
-fuzz, performance, load) moved by nothing, because the behaviours they measure
-did not move — and the two **nested modules** were gated again against the
-published package (**9/9** and **6/6**), which they are the only tests that
-can be.
+**The branch rows are published now.** The branches ship in **0.1.22**, so the
+symbol counts (rows 6 and 7) and the test count (row 4) are both the tree's and
+the registry's: the contract audit reports **0 drift** — the tree and the
+published index name the same **566** symbols, and all **15** interface files
+are byte-identical. The rows that measure behaviour the branches do not change
+(integration, Gherkin, E2E, DAST, SAST, fuzz, performance, load) moved by
+nothing, because the behaviours they measure did not move — and the two
+**nested modules** were gated again against the published package (**9/9** and
+**6/6**), which they are the only tests that can be.
 
 **This round was QA'd by the two published analysers** —
 `riantr/moonbit_static_analysis@0.6.1` and `riantr/LunaFlow@0.1.41` — and the
@@ -96,6 +96,18 @@ the eleven call sites. **Nothing about the published surface changes** — 531
 symbols, the same signatures, the same behaviour — and the analyser's counters
 are identical before and after the rename. See §14 and §15.
 
+**0.1.22 is the release that gives a memory branches, and lets a document whose
+clock stood at zero be read again.** `Memory::fork` forks the environment into a
+new branch — a full copy at the fork point — and `Memory::switch_branch` works in
+another branch in place; each branch has its own entries and its own byte total,
+and spends the limits for itself. A file carries one environment, so the durable
+store refuses a branch in `flush`, `DurableScope::act`, `DurableScope::clear` and
+`reload`. The markdown reader now tells "the instant is zero" from "no instant
+given": `cmd/memory_db --manual-clock` writes `now: 0`, and 0.1.21 could not read
+that document back. The dependency pins are **unchanged** — all six were current
+when the release was cut. The published surface is **566** symbols, up from 555,
+and the suite grew 469 → **499** (30 new). See [`LOOP12.md`](LOOP12.md).
+
 **0.1.21 is the release that lets a key have spaces and a note say what it said
 before.** A key is addressed with **quotes**, not joined — joining the words
 would have let `get` find a key `put` could never create — and a command that
@@ -129,7 +141,7 @@ license should not change what a consumer's code has to compile against.
 | 4 | **Unit** | **499 tests, 499 passed, 0 failed**, on 4 check targets under `--deny-warn`; the two nested modules pass **9/9** and **6/6** on `native`, against the **published** package | `moon test --target wasm --deny-warn` |
 | 5 | **Integration** | **22** production edges across 14 packages (+1 test-only); **11** crossed by an in-tree test that names the other package; **11** covered only from outside the package | `node qa/integration.mjs` |
 | 6 | **API** | **566** public symbols (65 types, 182 fns, 309 methods, 10 consts); naming **100 %** conformant; **0 findings** — including the two the new format first produced (`to_markdown` was dead API and was deleted; `open_with_clock` is a waived pre-existing entry point) | `node qa/api.mjs` |
-| 7 | **Contract** | **566** symbols against the published 0.1.21: **0** working-tree defects, **11** in the drift — the branch symbols the registry does not carry yet, which is what the next release reconciles; the published interface files: **13 identical, 2 differing** (the two the branch API touches); the probe passes **9 tests, 9 passed** and `qa/fuzz` **6/6** against the artifact; **3** published-artifact findings (the registry's index naming `cmd/*` types, reproduced by every re-publish); **0** checks skipped | `node qa/contract.mjs` |
+| 7 | **Contract** | **566** symbols against the published 0.1.22: **0** working-tree defects, **0** in the drift; the published interface files: **15 identical, 0 differing**; the probe passes **9 tests, 9 passed** and `qa/fuzz` **6/6** against the artifact; **3** published-artifact findings (the registry's index naming `cmd/*` types, reproduced by every re-publish); **0** checks skipped | `node qa/contract.mjs` |
 | 8 | **Component** | **8** library packages, coverage from **24.6 %** (`tesseract_memory_cli`) to **97.4 %** (`tesseract_sqlite`); **0** API findings across the module's packages | `node qa/api.mjs`, `node qa/coverage.mjs` |
 | 9 | **Gherkin** | **7** features, **54** scenarios, **222** steps, **54/54** pass | `node qa/gherkin.mjs` |
 | 10 | **E2E** | **80** commands across **5** CLIs mapped onto **4** layers; **0** exercised by no layer; **5** exercised only by the unit suite; `cmd/sa` is now **driven live** against a real analyst run, which is what found §16's defect | `node qa/e2e.mjs` |
@@ -147,12 +159,12 @@ license should not change what a consumer's code has to compile against.
 
 ---
 
-## The branch loop (unreleased)
+## The branch loop (released in 0.1.22)
 
-The tree now carries the **branches** — the parent edge and the
-branch-as-environment-state — and none of it is published yet. The whole of it
-is in [`LOOP12.md`](LOOP12.md); what belongs in the QA record is the part that
-is about *how* it was built rather than what it does.
+The **branches** — the parent edge and the branch-as-environment-state — ship
+in **0.1.22**. The whole of it is in [`LOOP12.md`](LOOP12.md); what belongs in
+the QA record is the part that is about *how* it was built rather than what it
+does.
 
 **The language's copy semantics were measured before the model was written.**
 A `Memory` is a value, and a branch holds one, so everything rests on what a
@@ -1129,6 +1141,20 @@ accessor of the two opaque value types returns the number the contract names.
   separate what it was asked to separate is a measurement of neither, and the
   branch model is therefore **not claimed** to be free — only to be small
   where it could be measured.
+- **The published 0.1.22 was verified from the outside, and that is not the
+  same as audited.** Verified: the registry reports `latest = 0.1.22`,
+  `build = success`, `license = MIT`, `yanked = False`; the publish workflow
+  ran green and the GitHub release `v0.1.22` is marked Latest; the checkpoint
+  probe passes **9 of 9** against the published package; `qa/fuzz` passes
+  **6 of 6** against it; `qa/contract.mjs` reports **0 drift** (the tree and
+  the published index name the same **566** symbols, and all **15** interface
+  files are byte-identical); and a scratch consumer that pins only **0.1.22**
+  forks a branch, switches into it, reads the parent's value back after
+  switching to `main`, gets the ancestor chain `[main][feature]`, sees a
+  durable store **refuse** a write while it is in a branch, and reads back a
+  markdown document written on a manual clock at zero. Not audited: the probe
+  covers the checkpoint contract's refusals, the round trip and the accessors
+  of the two opaque value types — not the 566 symbols.
 - **The published 0.1.21 was verified from the outside, and that is not the
   same as audited.** Verified: the registry reports `latest = 0.1.21`,
   `build = success`, `license = MIT`, `yanked = False`; the checkpoint probe
@@ -1240,14 +1266,14 @@ cd qa/fuzz && moon test --target native   # fuzz, against the published package
 `qa/fuzz` and `qa/contract_probe` are **nested modules**: they have their own
 `moon.mod`, so the parent module's build never sees them, they carry their own
 gate, and they can never be published. `qa/fuzz` and `qa/contract_probe` both
-depend on the **published** `riantr/tesseract@0.1.21`, so they measure what a
+depend on the **published** `riantr/tesseract@0.1.22`, so they measure what a
 consumer gets rather than what is sitting in the working tree — which is why the
 checkpoint contract reports its findings against the published artifact and none
 against the tree. The version is pinned in `qa/contract_probe/moon.mod` and
 `qa/fuzz/moon.mod`, and the contract audit reads it from the first of those:
 **two** places to bump when the next release lands, and the audit's own
 `[C1.7]` check is what tells you the second one was missed. Both modules pinned
-0.1.20 until 0.1.21 existed, because a probe of a published artifact cannot pass
+0.1.21 until 0.1.22 existed, because a probe of a published artifact cannot pass
 before the artifact does — so the pin moves **after** the tag, not before it.
 
 The house gate, unchanged and green at the end of this round — **run from a
