@@ -498,6 +498,109 @@ test "a store working in a branch is not written to the file" {
 }
 
 ///|
+/// A scope of a store working in a branch is refused **before** it writes.
+///
+/// The scope writes through the same store, so it is the same refusal — and
+/// it comes first: a scope that changed the memory and then failed to write
+/// would leave the two out of step, and the next successful write would put
+/// the difference in the file. A refused write leaves the memory as it was.
+test "a scope of a store working in a branch is refused before it writes" {
+  let path = scratch("scopebranch")
+  remove(path)
+  let d = open_at(path, 10, 0L)
+  let handle = d.memory()
+  ignore(d.put("keep", "v").unwrap())
+  ignore(d.checkpoint().unwrap())
+  assert_true(handle.fork("feature"))
+  assert_true(handle.switch_branch("feature"))
+  let result = d.scope("work").put("only-here", "w")
+  assert_true(
+    match result {
+      Err(_) => true
+      Ok(_) => false
+    },
+  )
+  // The memory was not changed either: the branch still holds what it held.
+  assert_eq(handle.scope("work").get("only-here"), None)
+  assert_eq(handle.get("only-here"), None)
+  remove(path)
+}
+
+///|
+/// A store working in a branch is not reloaded either.
+///
+/// The file holds the root's environment, so a reload would put the root's
+/// entries into the branch and call them the branch's — the same loss as
+/// writing the branch into the file, and refused for the same reason.
+test "a store working in a branch is not reloaded either" {
+  let path = scratch("reloadbranch")
+  remove(path)
+  let d = open_at(path, 10, 0L)
+  let handle = d.memory()
+  ignore(d.put("keep", "v").unwrap())
+  ignore(d.checkpoint().unwrap())
+  assert_true(handle.fork("feature"))
+  assert_true(handle.switch_branch("feature"))
+  let result = d.reload()
+  assert_true(
+    match result {
+      Err(_) => true
+      Ok(_) => false
+    },
+  )
+  remove(path)
+}
+
+///|
+/// A scope that clears itself writes the store in its **own** format.
+///
+/// A markdown store's file is a document, and a scope that cleared itself into
+/// a checkpoint would leave a file the store could no longer read — and the
+/// scope would be gone, so nothing could put it back. The check is that the
+/// file still **opens**: a file of the wrong format is not a file the store
+/// can read, whatever the bytes in it are.
+///
+/// The entry is written through the **memory** rather than through the store,
+/// so the file is written for the first time by the scope's clear. A file that
+/// already held a document would make the wrong writer fail on the way in
+/// rather than on the way out, and the rule is about what the scope's clear
+/// leaves behind.
+test "a scope that clears itself writes the store in its own format" {
+  let path = scratch("clearformat")
+  remove(path)
+  let d = @tesseract_memory_db.open_with_format(
+    path,
+    config(10),
+    @tesseract_memory.memory_clock_manual(0L),
+    @tesseract_memory_db.Markdown,
+  ).unwrap()
+  ignore(d.memory().put("keep", "v"))
+  ignore(d.memory().scope("work").put("gone", "w"))
+  ignore(d.scope("work").clear().unwrap())
+  // The file is still a document the store can read back.
+  let again = @tesseract_memory_db.open_with_format(
+    path,
+    config(10),
+    @tesseract_memory.memory_clock_manual(0L),
+    @tesseract_memory_db.Markdown,
+  )
+  assert_true(
+    match again {
+      Ok(_) => true
+      Err(_) => false
+    },
+  )
+  match again {
+    Err(_) => ()
+    Ok(store) => {
+      assert_eq(store.get("keep"), Some("v"))
+      assert_eq(store.get("gone"), None)
+    }
+  }
+  remove(path)
+}
+
+///|
 /// The handle the store hands out is the store itself.
 ///
 /// `DurableMemory::memory` returns the memory **by value**, and a value that

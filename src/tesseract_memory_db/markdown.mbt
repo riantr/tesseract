@@ -328,7 +328,11 @@ pub fn parse_markdown(
   i = i + 1
   let mut id = ""
   let mut clock_name = ""
-  let mut clock_now = 0L
+  // The instant is an **option**, not a number: `now: 0` is a real instant —
+  // it is where a manual clock starts — and a reader that treated a zero as
+  // "no instant given" would refuse a document that the writer had just
+  // written. The two are different things, and only one of them is missing.
+  let mut clock_now : Int64? = None
   let mut closed = false
   while i < lines.length() {
     let line = @tesseract.trim_ws(lines[i])
@@ -354,7 +358,7 @@ pub fn parse_markdown(
         // A millisecond instant does not fit an `Int32`, which is what the
         // core's own integer parser reads.
         clock_now = match parse_i64(value) {
-          Some(n) => n
+          Some(n) => Some(n)
           None =>
             return Err("the front matter's 'now' is not a number: " + value)
         }
@@ -385,10 +389,10 @@ pub fn parse_markdown(
       "'",
     )
   }
-  if manual && clock_now == 0L {
+  if manual && clock_now is None {
     return Err("the document says its clock is manual and gives no 'now'")
   }
-  let stamp = if manual { clock_now } else { now }
+  let stamp = if manual { clock_now.unwrap_or(now) } else { now }
   // The body. `scope` is the heading the entries below it sit under; an entry
   // that appears before any scope belongs to the default one, which is what a
   // hand-written file is most likely to mean.
@@ -450,7 +454,10 @@ pub fn parse_markdown(
       " is missing",
     )
   }
-  Ok({ clock_is_manual: manual, clock_now, entries, })
+  // The document's own instant, or zero: a **manual** clock always has one by
+  // now — the reader refused the document otherwise — and a system clock has
+  // none, which is what the zero stands for.
+  Ok({ clock_is_manual: manual, clock_now: clock_now.unwrap_or(0L), entries, })
 }
 
 ///|

@@ -201,6 +201,71 @@ test "switching to the branch the memory is already in changes nothing" {
 }
 
 ///|
+/// A memory of a capacity, on a manual clock, holding two entries.
+///
+/// Two entries in a store of two is a **full** store, so a third write has to
+/// make room — which is the situation the limit tests need.
+fn full_memory(capacity : Int32) -> @tesseract_memory.Memory {
+  let m = @tesseract_memory.new_memory_with_clock(
+    @tesseract_memory.default_config().with_capacity(capacity),
+    @tesseract_memory.memory_clock_manual(0L),
+  )
+  ignore(m.put("a", "1"))
+  ignore(m.put("b", "2"))
+  m
+}
+
+///|
+/// A branch spends the capacity for itself.
+///
+/// The capacity is the store's **setting**, and each environment spends it for
+/// itself: a branch that was copied from a full root is full too, so a write
+/// into it makes room by taking an entry out of the **branch** — never out of
+/// the line it was forked from. A branch that shared the root's pool would be
+/// a partition of one pool, and that is what a **scope** is, not what a branch
+/// is.
+test "a branch spends the capacity for itself" {
+  let m = full_memory(2)
+  ignore(m.fork("feature"))
+  assert_true(m.switch_branch("feature"))
+  // The branch holds two entries, so the third makes room by taking one of
+  // the branch's own.
+  assert_true(m.put("c", "3"))
+  assert_eq(m.size(), 2)
+  // And the root still holds both of its own.
+  assert_true(m.switch_branch(root()))
+  assert_eq(m.size(), 2)
+  assert_eq(m.keys(), ["a", "b"])
+}
+
+///|
+/// A branch spends the byte budget for itself, and evicts inside itself.
+///
+/// The eviction that makes room is taken out of the **branch** — a branch that
+/// took the root's entries to make room for its own would be losing the root's
+/// work, which is the one thing a fork must not do.
+test "a branch spends the byte budget for itself, and evicts inside itself" {
+  let m = @tesseract_memory.new_memory_with_clock(
+    @tesseract_memory.default_config().with_capacity(10).with_max_bytes(2L),
+    @tesseract_memory.memory_clock_manual(0L),
+  )
+  ignore(m.put("a", "1"))
+  ignore(m.put("b", "2"))
+  ignore(m.fork("feature"))
+  assert_true(m.switch_branch("feature"))
+  // The branch is at its budget, so the write makes room by taking one of the
+  // branch's own entries.
+  assert_true(m.put("c", "3"))
+  assert_eq(m.size(), 2)
+  assert_eq(m.size_bytes(), 2L)
+  // The root still holds both of its own.
+  assert_true(m.switch_branch(root()))
+  assert_eq(m.size(), 2)
+  assert_eq(m.keys(), ["a", "b"])
+  assert_eq(m.size_bytes(), 2L)
+}
+
+///|
 /// A branch that is not there is not a branch.
 ///
 /// Looking one up finds nothing, switching to it fails, and it has no chain —

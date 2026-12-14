@@ -16,8 +16,17 @@
 ///   had, keeps its byte total, and does not learn that the fork happened.
 ///   A fork that edited the parent would be a fork that lost work.
 /// - **The branch is a whole environment, not a partition of one.** It has its
-///   own entries, its own byte total, its own scopes — and the store's clock,
-///   limits and counters, which are the store's whatever branch it is in.
+///   own entries, its own byte total, its own scopes, and it spends the
+///   limits **for itself**: a write into a branch makes room by taking an
+///   entry out of that branch, never out of the line it was forked from. A
+///   branch that shared the root's pool would be a partition of one pool, and
+///   that is what a scope is.
+///
+/// The **clock** and the **counters** are the store's, and they do not move
+/// with the branch: time is time, and a store that measured each branch
+/// against a different clock would be measuring two different stores. The
+/// **limits** are the store's settings, but each environment spends them for
+/// itself — the settings are one, the spending is per environment.
 ///
 /// The parent edge is a **name**, and the names form a tree: the root is
 /// `main`, every other branch was forked from one branch, and `ancestors`
@@ -143,9 +152,14 @@ pub fn Memory::fork(self : Memory, name : String) -> Bool {
 /// changes, and the scopes taken before the switch follow it, because they
 /// are windows onto the same memory rather than copies of it.
 ///
-/// The clock, the limits and the counters are the store's and do not move
-/// with the branch: time is time, and a store that measured each branch
-/// against a different clock would be measuring two different stores.
+/// The **clock** and the **counters** are the store's and do not move with the
+/// branch: time is time, and a store that measured each branch against a
+/// different clock would be measuring two different stores.
+///
+/// The **limits** are the store's settings, and each environment spends them
+/// for itself: a branch that was copied from a full root is full too, and a
+/// write into it makes room by taking an entry out of the branch — never out
+/// of the line it was forked from.
 ///
 /// Returns false when there is no branch of that name, and the memory is left
 /// where it was.

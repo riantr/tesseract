@@ -500,6 +500,40 @@ test "the versions of an entry round-trip through the document" {
 }
 
 ///|
+/// A document whose manual clock stood at **zero** parses.
+///
+/// Zero is where a manual clock starts, and `cmd/memory_db --manual-clock`
+/// starts there — so the document that command writes has `now: 0` in it, and
+/// a reader that treated a zero as "no instant given" would refuse a document
+/// the writer had just written. The instant and its absence are two different
+/// things, and only one of them is missing.
+test "a document whose manual clock stood at zero parses" {
+  let doc = "---\ntesseract-memory: markdown-2\nclock: manual\nnow: 0\n---\n\n## default\n\n### k\n\nv\n\n<!-- tesseract-memory: end -->\n"
+  let parsed = @tesseract_memory_db.parse_markdown(doc, 0L)
+  assert_true(
+    match parsed {
+      Ok(_) => true
+      Err(_) => false
+    },
+  )
+  match parsed {
+    Err(_) => ()
+    Ok(d) => {
+      assert_eq(d.clock_is_manual(), true)
+      assert_eq(d.clock_now(), 0L)
+      assert_eq(d.entries().length(), 1)
+    }
+  }
+  // And a manual clock with **no** instant is still refused: that is the
+  // case where the instant really is missing.
+  let manual_without_now = "---\ntesseract-memory: markdown-2\nclock: manual\n---\n<!-- tesseract-memory: end -->\n"
+  match @tesseract_memory_db.parse_markdown(manual_without_now, 0L) {
+    Ok(_) => assert_true(false)
+    Err(message) => assert_true(message.contains("now"))
+  }
+}
+
+///|
 /// A document with a version in it parses, and comes back byte-identical.
 ///
 /// An agent that keeps its own notes may write the history itself, and the

@@ -24,8 +24,11 @@ that did that was a fork that lost work.
    keeps its byte total, and does not learn that the fork happened. A fork that
    edited its parent would be a fork that lost work.
 3. **The branch is a whole environment, not a partition of one.** It has its own
-   entries, its own byte total, its own scopes — and the store's clock, limits
-   and counters, which are the store's whatever branch it is in.
+   entries, its own byte total, its own scopes, and it spends the limits **for
+   itself** — a write into a branch evicts inside that branch, never in the
+   line it was forked from. The clock and the counters are the store's and do
+   not move with the branch; the limits are the store's *settings*, and each
+   environment spends them for itself.
 
 The parent edge is a **name**, and the names form a tree: the root is `main`,
 every other branch was forked from one branch, and `ancestors` walks the chain
@@ -106,19 +109,69 @@ of them is a number rather than a race.
 | a scope follows the branch | *a scope follows the branch the memory is in* |
 | the scopes of a branch are its own | *the scopes of a branch are its own* |
 | a branch keeps its own byte total | *a branch keeps its own byte total* |
+| a branch spends the capacity for itself | *a branch spends the capacity for itself* |
+| a branch spends the byte budget for itself | *a branch spends the byte budget for itself, and evicts inside itself* |
 | a branch expires against the store's clock | *a branch's entries expire against the store's clock* |
 | the version ring is the branch's own | *the version ring is the branch's own* |
 | the store's reset forgets every branch | *the store's reset forgets every branch* |
 | two handles see the same branches | *two handles on one memory see the same branches* |
 
-Plus three at the seam (`src/tesseract_memory_cli/cli_test.mbt`) and one in the
-durable store (`src/tesseract_memory_db/store_test.mbt`).
+Plus three at the seam (`src/tesseract_memory_cli/cli_test.mbt`), four in the
+durable store (`src/tesseract_memory_db/store_test.mbt`), and one in the
+markdown reader (`src/tesseract_memory_db/markdown_test.mbt`).
+
+### What the limits do across a branch
+
+The **capacity** and the **byte budget** are the store's *settings*, and each
+environment spends them **for itself**. A branch copied from a full root is
+full too, and a write into it makes room by taking an entry out of **the
+branch** — never out of the line it was forked from.
+
+That was measured rather than assumed: the first version of the test expected
+the branch's write to be **refused**, and it was not. The memory tier evicts to
+make room; it refuses only when everything is pinned or the content cannot fit
+an empty store. So the rule is not "a branch has a pool of its own" — it is
+"the eviction is taken inside the environment", which is what a **scope** does
+inside the store. The clock and the counters stay the store's, and do not move
+with the branch.
+
+---
+
+## The defect this loop found on the way
+
+Writing the branch refusal turned up a defect that has nothing to do with
+branches and is in the **published 0.1.21**: the markdown reader cannot read a
+document whose manual clock stood at **zero**.
+
+```
+> cmd/memory_db --file notes.md --manual-clock "put a hello"
+a -> hello
+> cmd/memory_db --file notes.md --manual-clock "get a"
+the document at notes.md is not one: the document says its clock is manual and gives no 'now'
+```
+
+`cmd/memory_db --manual-clock` starts its clock at zero, so the document it
+writes carries `now: 0` — and the reader treated a zero as "the document gives
+no instant". The two are different things, and the reader has to tell them
+apart: **zero is a real instant**, and it is where a manual clock starts.
+
+The fix is one type: the instant is an `Int64?` inside the reader, so "no
+instant given" and "the instant is zero" are different answers. The published
+surface does not move — `MarkdownDoc::clock_now` still returns an `Int64`, and
+still reports zero for a system clock.
+
+This is the second time in this loop that a test turned out to be measuring
+something other than what it said. The first was the root's name, refused by
+the wrong check; the second was the branch's capacity, expected to be refused
+where the tier evicts. Both were fixed by asking what the code actually does
+rather than what the test assumed.
 
 ---
 
 ## The mutants, and what each one killed
 
-Every rule was proved by breaking it on purpose. Ten mutations, ten reds:
+Every rule was proved by breaking it on purpose. Fourteen mutations, fourteen
+reds:
 
 | the mutation | the test that went red |
 |---|---|
@@ -132,6 +185,10 @@ Every rule was proved by breaking it on purpose. Ten mutations, ten reds:
 | the root's name is accepted | *the root's name is the root's own* |
 | a missing branch is accepted | *a branch that is not there is not a branch* |
 | the durable store writes a branch into the file | *a store working in a branch is not written to the file* |
+| the scope's refusal is removed | *a scope of a store working in a branch is refused before it writes* |
+| the reload's refusal is removed | *a store working in a branch is not reloaded either* |
+| the scope's clear writes a checkpoint | *a scope that clears itself writes the store in its own format* |
+| the reader treats a zero instant as absent | *a document whose manual clock stood at zero parses* |
 
 ### One mutation found a test that was wrong
 
@@ -170,16 +227,32 @@ environment, and a branch written into it would come back as a plain set of
 entries with the edge to its parent lost. The refusal happens before the work
 is done, not after it cannot be undone.
 
-The same refusal is in the library, in `DurableMemory::checkpoint` — because a
-caller who forks the memory a durable store hands out would otherwise get a
-file that had silently lost an edge.
+The same refusal is in the library, and it is in **three** places, because a
+guard that only some of the paths carry is a guard that can be walked around:
+
+| where | what it refuses |
+|---|---|
+| `DurableMemory::checkpoint` | writing the file while in a branch |
+| `DurableScope::act` — every scope write | the same, **before** the memory is touched |
+| `DurableMemory::reload` | reading the file back into a branch |
+
+The scope's refusal comes **first** on purpose: a scope that changed the memory
+and then failed to write would leave the memory and the file out of step, and
+the next successful write would put the difference in the file.
+
+Writing the guard also turned up a defect of its own: `DurableScope::clear`
+called the checkpoint writer directly, so clearing a scope of a **markdown**
+store wrote a checkpoint over the document — a file the store could no longer
+read, with the scope already gone. It now goes through the same write as
+everything else, and the test says so.
 
 ---
 
 ## The boundary of this increment
 
 **What is done:** the data model, the parent edge, the branch environment, the
-acceptance tests, the commands, and the two refusals that keep a file honest.
+acceptance tests, the commands, the three refusals that keep a file honest, and
+one defect in the published reader that this loop turned up on the way.
 
 **What is not done, and is deliberately not claimed:**
 
@@ -196,6 +269,10 @@ acceptance tests, the commands, and the two refusals that keep a file honest.
   it happens only when real load demands it.
 - **`src/tesseract` is untouched.** The lattice is not involved, and the
   checkpoint's own lattice is a separate one.
+- **The branches do not have a shared budget.** Each environment spends the
+  capacity and the byte budget for itself. A tree of branches therefore holds
+  more entries in total than one store's capacity says — which is the cost of
+  making a fork a separate environment rather than a partition of one pool.
 
 ---
 
@@ -205,13 +282,14 @@ On `moon 0.1.20261126` (`moonc v1.0.0-rc1+3c0520448`).
 
 | what | the number |
 |---|---|
-| the gate | fmt ✓ · check wasm/js/native/wasm-gc `--deny-warn` ✓ · **493/493** tests ✓ · wasm build ✓ · typos 1.50.3 ✓ · CLI **119/0** ✓ · window **45/0** ✓ |
+| the gate | fmt ✓ · check wasm/js/native/wasm-gc `--deny-warn` ✓ · **499/499** tests ✓ · wasm build ✓ · typos 1.50.3 ✓ · CLI **119/0** ✓ · window **45/0** ✓ |
 | the public surface | **566** symbols (65 types / 182 fns / 309 methods / 10 consts), **0 findings**, no signature moved |
 | the interface drift | **11** symbols the registry does not have yet — what the next release reconciles |
 | the hostile sweep | **104** deliverable hostile cases refused cleanly (15 undeliverable: the OS command-line limit, pre-existing) |
 | SAST | 0 errors, 0 warnings |
 | coverage | whole module **3819/5365 = 71.2 %** · libraries **3819/4845 = 78.8 %** · `src/tesseract_memory` **89.4 %** · `branch.mbt` **97.6 %** |
-| the nested modules | `qa/contract_probe` and `qa/fuzz` build against the **published** package and are untouched by this loop |
+| duplicate code | **27** blocks / **174** lines over 76 files — the branch model added **no** duplicated block |
+| the nested modules | `qa/contract_probe` **9/9** and `qa/fuzz` **6/6**, gated again against the **published** package |
 
 ### The one uncovered line
 

@@ -387,6 +387,30 @@ pub fn DurableMemory::memory(self : DurableMemory) -> @tesseract_memory.Memory {
 }
 
 ///|
+/// The refusal a store working in a branch gets, or `None` when there is none.
+///
+/// A file carries **one** environment. A branch written into it would come
+/// back as a plain set of entries with the edge to its parent lost — so a
+/// store working in a branch is refused, while the branch is still whole,
+/// rather than done and then found to have thrown the edge away.
+///
+/// The refusal is a **message** rather than a boolean because the caller has
+/// to be told which branch it was in and what to do about it: a store on the
+/// root writes as it always did.
+fn branch_refusal(memory : @tesseract_memory.Memory) -> String? {
+  if memory.current_branch() == @tesseract_memory.main_branch_name() {
+    return None
+  }
+  Some(
+    "the file carries one environment, and this store is working in the branch " +
+    memory.current_branch() +
+    "; switch back to " +
+    @tesseract_memory.main_branch_name() +
+    " before it is written",
+  )
+}
+
+///|
 /// Writes the store out, in the format it was opened in.
 ///
 /// The one place either format is written from, so a caller does not have to
@@ -397,11 +421,20 @@ pub fn DurableMemory::memory(self : DurableMemory) -> @tesseract_memory.Memory {
 /// document cannot carry; `markdown_of` names the key and nothing is written.
 /// The checkpoint format has no such refusal, because its cells carry any text
 /// a cell can hold.
+///
+/// A store working in a **branch** is refused — see `branch_refusal`. The
+/// refusal is here as well as at the callers, because this is the one place
+/// every write to the file goes through: a guard that only some of the paths
+/// carry is a guard that can be walked around.
 fn flush(
   memory : @tesseract_memory.Memory,
   path : String,
   format : MemoryFormat,
 ) -> Result[Int32, String] {
+  match branch_refusal(memory) {
+    Some(message) => return Err(message)
+    None => ()
+  }
   match format {
     Checkpoint => write_checkpoint(memory, path)
     Markdown => {
@@ -431,16 +464,10 @@ fn flush(
 /// entries with the edge to its parent lost — so the write is refused while
 /// the branch is still whole, rather than done and then found to have thrown
 /// the edge away. A store on the root writes as it always did.
+///
+/// The refusal itself is in `flush`, which is the one place every write to the
+/// file goes through; this method says what it is refusing and why.
 pub fn DurableMemory::checkpoint(self : DurableMemory) -> Result[Int32, String] {
-  if self.memory.current_branch() != @tesseract_memory.main_branch_name() {
-    return Err(
-      "the file carries one environment, and this store is working in the branch " +
-      self.memory.current_branch() +
-      "; switch back to " +
-      @tesseract_memory.main_branch_name() +
-      " before it is written",
-    )
-  }
   flush(self.memory, self.path, self.format)
 }
 
@@ -456,7 +483,16 @@ pub fn DurableMemory::checkpoint(self : DurableMemory) -> Result[Int32, String] 
 /// itself is not replaced either: the handle it handed out stays the handle,
 /// and a reload that swapped the store out from under it would leave the
 /// caller holding a store that is no longer the one it opened.
+///
+/// A store working in a **branch** is refused. The file holds the root's
+/// environment, so a reload would put the root's entries into the branch and
+/// call them the branch's — the same loss as writing the branch into the file,
+/// and it is refused for the same reason.
 pub fn DurableMemory::reload(self : DurableMemory) -> Result[Int32, String] {
+  match branch_refusal(self.memory) {
+    Some(message) => return Err(message)
+    None => ()
+  }
   // A markdown store reloads by reading a document, which is a different
   // operation from reading a lattice and shares none of its steps. It is
   // answered here rather than in `load_markdown_into` so that the one place a
@@ -823,13 +859,26 @@ pub fn DurableScope::name(self : DurableScope) -> String {
 }
 
 ///|
-/// Writes a value under a key, and checkpoints the store.
-pub fn DurableScope::put(
+/// Acts through the scope, and writes the store out.
+///
+/// The refusal comes **first**: a store working in a branch is not written to
+/// the file, so an action that was refused must not have changed the memory
+/// either — the caller is told the write failed, and it has. A store that
+/// changed its memory and then failed to write would leave the two out of
+/// step, and the next successful write would put the difference in the file.
+///
+/// The action is a closure rather than an argument so that the order — refuse,
+/// act, write — is written down **once**. Eight methods that each spelled it
+/// out are eight places for the order to come out differently.
+fn DurableScope::act(
   self : DurableScope,
-  key : String,
-  value : String,
+  action : () -> Bool,
 ) -> Result[Bool, String] {
-  let ok = self.scope.put(key, value)
+  match branch_refusal(self.memory) {
+    Some(message) => return Err(message)
+    None => ()
+  }
+  let ok = action()
   if ok {
     match flush(self.memory, self.path, self.format) {
       Ok(_) => Ok(true)
@@ -838,6 +887,16 @@ pub fn DurableScope::put(
   } else {
     Ok(false)
   }
+}
+
+///|
+/// Writes a value under a key, and checkpoints the store.
+pub fn DurableScope::put(
+  self : DurableScope,
+  key : String,
+  value : String,
+) -> Result[Bool, String] {
+  self.act(fn() { self.scope.put(key, value) })
 }
 
 ///|
@@ -848,15 +907,7 @@ pub fn DurableScope::put_with_ttl(
   value : String,
   ttl : @tesseract_memory.Ttl,
 ) -> Result[Bool, String] {
-  let ok = self.scope.put_with_ttl(key, value, ttl)
-  if ok {
-    match flush(self.memory, self.path, self.format) {
-      Ok(_) => Ok(true)
-      Err(message) => Err(message)
-    }
-  } else {
-    Ok(false)
-  }
+  self.act(fn() { self.scope.put_with_ttl(key, value, ttl) })
 }
 
 ///|
@@ -867,15 +918,7 @@ pub fn DurableScope::put_spec(
   value : String,
   spec : @tesseract_memory.EntrySpec,
 ) -> Result[Bool, String] {
-  let ok = self.scope.put_spec(key, value, spec)
-  if ok {
-    match flush(self.memory, self.path, self.format) {
-      Ok(_) => Ok(true)
-      Err(message) => Err(message)
-    }
-  } else {
-    Ok(false)
-  }
+  self.act(fn() { self.scope.put_spec(key, value, spec) })
 }
 
 ///|
@@ -884,15 +927,7 @@ pub fn DurableScope::delete(
   self : DurableScope,
   key : String,
 ) -> Result[Bool, String] {
-  let gone = self.scope.delete(key)
-  if gone {
-    match flush(self.memory, self.path, self.format) {
-      Ok(_) => Ok(true)
-      Err(message) => Err(message)
-    }
-  } else {
-    Ok(false)
-  }
+  self.act(fn() { self.scope.delete(key) })
 }
 
 ///|
@@ -901,15 +936,7 @@ pub fn DurableScope::touch(
   self : DurableScope,
   key : String,
 ) -> Result[Bool, String] {
-  let touched = self.scope.touch(key)
-  if touched {
-    match flush(self.memory, self.path, self.format) {
-      Ok(_) => Ok(true)
-      Err(message) => Err(message)
-    }
-  } else {
-    Ok(false)
-  }
+  self.act(fn() { self.scope.touch(key) })
 }
 
 ///|
@@ -918,15 +945,7 @@ pub fn DurableScope::pin(
   self : DurableScope,
   key : String,
 ) -> Result[Bool, String] {
-  let pinned = self.scope.pin(key)
-  if pinned {
-    match flush(self.memory, self.path, self.format) {
-      Ok(_) => Ok(true)
-      Err(message) => Err(message)
-    }
-  } else {
-    Ok(false)
-  }
+  self.act(fn() { self.scope.pin(key) })
 }
 
 ///|
@@ -935,22 +954,25 @@ pub fn DurableScope::unpin(
   self : DurableScope,
   key : String,
 ) -> Result[Bool, String] {
-  let unpinned = self.scope.unpin(key)
-  if unpinned {
-    match flush(self.memory, self.path, self.format) {
-      Ok(_) => Ok(true)
-      Err(message) => Err(message)
-    }
-  } else {
-    Ok(false)
-  }
+  self.act(fn() { self.scope.unpin(key) })
 }
 
 ///|
-/// Forgets everything in this scope, and checkpoints the store.
+/// Forgets everything in this scope, and writes the store out.
+///
+/// The store is written in **its own format**, like every other write: a
+/// markdown store's document is a document, and a scope that cleared itself
+/// into a checkpoint would leave a file the store could no longer read.
+///
+/// A store working in a branch is refused **before** anything is forgotten, so
+/// a refused clear leaves the scope holding what it held.
 pub fn DurableScope::clear(self : DurableScope) -> Result[Unit, String] {
+  match branch_refusal(self.memory) {
+    Some(message) => return Err(message)
+    None => ()
+  }
   self.scope.clear()
-  match write_checkpoint(self.memory, self.path) {
+  match flush(self.memory, self.path, self.format) {
     Ok(_) => Ok(())
     Err(message) => Err(message)
   }

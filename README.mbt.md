@@ -1391,8 +1391,16 @@ Three rules, and everything else follows from them:
   keeps its byte total, and does not learn that the fork happened. A fork that
   edited the parent would be a fork that lost work.
 - **The branch is a whole environment, not a partition of one.** It has its own
-  entries, its own byte total, its own scopes — and the store's clock, limits
-  and counters, which are the store's whatever branch it is in.
+  entries, its own byte total, its own scopes, and it spends the limits **for
+  itself**: a write into a branch makes room by taking an entry out of that
+  branch, never out of the line it was forked from. A branch that shared the
+  root's pool would be a partition of one pool — and that is what a scope is.
+
+The **clock** and the **counters** are the store's, and they do not move with
+the branch: time is time, and a store that measured each branch against a
+different clock would be measuring two different stores. The **limits** are the
+store's settings, but each environment spends them for itself — the settings
+are one, the spending is per environment.
 
 The parent edge is a **name**, and the names form a tree: the root is `main`,
 every other branch was forked from one branch, and `Memory::ancestors` walks
