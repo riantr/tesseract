@@ -296,7 +296,7 @@ On `moon 0.1.20261126` (`moonc v1.0.0-rc1+3c0520448`).
 | coverage | whole module **3819/5365 = 71.2 %** · libraries **3819/4845 = 78.8 %** · `src/tesseract_memory` **89.4 %** · `branch.mbt` **97.6 %** |
 | duplicate code | **27** blocks / **174** lines over 76 files — the branch model added **no** duplicated block |
 | the nested modules | `qa/contract_probe` **9/9** and `qa/fuzz` **6/6**, gated again against the **published** package |
-| the branch model's cost on the write path | the refusal on a file write is **3 ns** (2–5 ns over **10⁸** calls), against a checkpoint write of **12–22 ms** on this machine; the write path and the memory's construction are **not resolved** against the pre-Loop-3 tree — the run-to-run spread inside one side is wider than the distance between the two sides |
+| the branch model's cost on the write path | the refusal's own comparison on a file write is **3 ns** (2–5 ns over **10⁸** calls), against a put of **12–22 ms** on this machine; the write path and the memory's construction are **not resolved** against the pre-Loop-3 tree — the run-to-run spread inside one side is wider than the distance between the two sides |
 
 ### The performance rows were not re-measured
 
@@ -311,17 +311,17 @@ throwaway probe that was deleted once it had answered:
 | what | how | the number |
 |---|---|---|
 | the refusal on a file write | the same comparison **10⁸** times, against an empty loop | **2–5 ns** per call, median **3 ns** |
-| the write path as a whole | the pre-Loop-3 tree against this one, interleaved, **6** rounds of **255** puts | **not resolved** — **2410–6524 ms** on one side, **3215–5623 ms** on the other |
-| building a memory | the same probe in both trees, alternating, **10⁶** constructions | **not resolved** — the tree *without* the registry measured **488–514 ns** against **404–458 ns** with it, which the code forbids |
+| the write path as a whole | the pre-Loop-3 tree (**e37eaa5**) against this one, interleaved, **6** rounds of **255** puts | **not resolved** — **2410–6524 ms** on one side, **3215–5623 ms** on the other |
+| building a memory | the same probe in both trees, **4** rounds with the order of the two sides alternating, **10⁶** constructions | **not resolved** — the tree *without* the registry measured **411–415 ns** against **333–348 ns** with it, and the order alternating does not change the sign |
 
 Two of the three are negative results, and they are recorded as such rather
-than turned into a claim: the side carrying more work measured faster in both
-comparisons, so the difference belongs to the two builds and not to the branch
-model. What can be said is structural — the refusal is one field read and one
-string comparison per file write, and the registry is one map with one entry
-per memory built — and the only one of those the machine could resolve is the
-comparison, at **3 ns**: more than six orders of magnitude below the write it
-sits in.
+than turned into a claim: the sign is impossible for the code — the tree with
+the registry does strictly more work — so the difference is **not attributable**
+to the branch model, it belongs to the two builds. What can be said is
+structural — the refusal is one field read and one string comparison per file
+write, and the registry is one map with one entry per memory built — and the
+only one of those the machine could resolve is the comparison, at **3 ns**:
+more than six orders of magnitude below the put it sits in.
 
 ### The one uncovered line
 

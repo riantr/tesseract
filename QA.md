@@ -41,7 +41,11 @@ round cannot compare with this one.
 The sweep that found the defects ran against 0.1.13. This round **acted on what it
 found**: the findings that were defects are fixed, the findings that were questions
 about what the package should offer are answered and recorded, and every number
-below was re-measured afterwards.
+below was re-measured afterwards — **except the two the record names**: the
+performance and load rows (**13** and **14**) were **not** re-measured in the
+branch round, because this machine could not produce figures comparable with the
+quiet-machine record, and the rows say so rather than carrying a number this
+round did not measure.
 
 **v0.1.15 is the published version this round starts from, and 0.1.16 is that
 same tree made to build.** Nothing in 0.1.16 changes behaviour: the package that
@@ -131,7 +135,7 @@ license should not change what a consumer's code has to compile against.
 | 10 | **E2E** | **80** commands across **5** CLIs mapped onto **4** layers; **0** exercised by no layer; **5** exercised only by the unit suite; `cmd/sa` is now **driven live** against a real analyst run, which is what found §16's defect | `node qa/e2e.mjs` |
 | 11 | **Coverage** | whole module **3819/5365 = 71.2 %**; libraries **3819/4845 = 78.8 %**; binaries **0/520**; `src/tesseract_memory` **89.4 %**, `branch.mbt` **97.6 %** — the one uncovered line is the unreachable arm in `save_current`, reported in `LOOP12.md` rather than left to look like coverage that means something | `moon coverage analyze -- -f cobertura`, `node qa/coverage.mjs` |
 | 12 | **Fuzz** | **6** properties × **3000** rounds ≈ **18,000** hostile statements, all pass, error vocabulary closed | `cd qa/fuzz && moon test --target native` |
-| 13 | **Performance** | **not re-measured this round** — the machine ran at **57–88 %** load, and a busy machine's figures are not comparable with the quiet-machine record, so these are the **0.1.21 numbers** (over **two clean runs**): index rebuild exponent **0.73–0.74**, lookup **0.72–0.76**; the index's own share **0.29–0.35 ms/entry** against the store's **1.33–1.40 ms/entry**; checkpoint write **0.16–0.19**, size **0.52**; lattice cost **1.04–1.06**; opening the store **0.87–0.88**. What the branch model added to this path **was** measured, and it is **3 ns** per file write — six orders of magnitude below the write — while the write path as a whole is **not resolved** against the pre-Loop-3 tree (see below) | `node qa/perf.mjs` |
+| 13 | **Performance** | **not re-measured this round** — the machine ran at **57–88 %** load, and a busy machine's figures are not comparable with the quiet-machine record, so these are the **0.1.21 numbers** (over **two clean runs**): index rebuild exponent **0.73–0.74**, lookup **0.72–0.76**; the index's own share **0.29–0.35 ms/entry** against the store's **1.33–1.40 ms/entry**; checkpoint write **0.16–0.19**, size **0.52**; lattice cost **1.04–1.06**; opening the store **0.87–0.88**. What the branch model added to this path **was** measured: the refusal's own comparison on a file write is **3 ns**, more than six orders of magnitude below the put it sits in, while the write path as a whole is **not resolved** against the pre-Loop-3 tree (see below) | `node qa/perf.mjs` |
 | 14 | **Load** | **not re-measured this round** — the same reason as row 13; these are the **0.1.21 numbers**: the durable store over 50 → 400 puts: exponent **1.20–1.22** — the cost of a put grows with the store; per-put **4.78–5.16 → 8.25–10.70 ms** (ratio 1.73–2.07×), the range now reaching past the old 255 ceiling. A command against a store of N entries costs one whole checkpoint write: **35–38 ms** at 50, **74–86 ms** at 255, **542–619 ms** at 1000 — the price of the new ceiling. The SQL store's own statements sit below the log clock's resolution (ratio 1.00–1.50×, **not resolved**) | `node qa/perf.mjs` |
 | 15 | **Duplicate code** | **27** duplicated blocks / **174** duplicated lines over 76 files (20 blocks in library code, 7 in tests) — four of the library blocks were a fact written out twice, and are now one fact (§16); the branch model added **no** duplicated block | `node qa/dup.mjs` |
 | 16 | **Metrics** | this table; and the defects below, with the proof that each one was real | — |
@@ -207,8 +211,8 @@ the only performance question this increment raises:
 | what | how | the number |
 |---|---|---|
 | the refusal on a file write | the same comparison **10⁸** times, against an empty loop | **2–5 ns** per call, median **3 ns** |
-| the branch model's cost on the whole write path | the tree from before the branch model against this one, **interleaved**, **6** rounds of **255** puts each | **not resolved** — one side ran **2410–6524 ms** and the other **3215–5623 ms**: a spread wider than the distance between the medians, and the side carrying more work measured faster |
-| the cost of building a memory | the same probe in both trees, alternating, **10⁶** constructions each | **not resolved** — the tree *without* the registry measured **488–514 ns** against **404–458 ns** *with* it, which the code forbids: the difference belongs to the two builds, not to the branch model |
+| the branch model's cost on the whole write path | the tree from before the branch model (**e37eaa5**) against this one, **interleaved**, **6** rounds of **255** puts each | **not resolved** — one side ran **2410–6524 ms** and the other **3215–5623 ms**: a spread wider than the distance between the medians, and the side carrying more work measured faster |
+| the cost of building a memory | the same probe in both trees, **4** rounds with the order of the two sides alternating, **10⁶** constructions each | **not resolved** — the tree *without* the registry measured **411–415 ns** against **333–348 ns** *with* it, and the order alternating does not change the sign. The sign is impossible for the code — the tree with the registry does strictly more work — so the difference belongs to the two builds and is **not attributable** to the branch model |
 
 Two of the three are negative results, and they are reported as such: a
 measurement that cannot separate the two things it was asked to separate is a
@@ -216,7 +220,7 @@ measurement of neither. What the branch model adds to the write path is
 **structurally** one field read and one string comparison per file write, and
 one map with one entry per memory built; the only one of those the machine
 could resolve is the comparison, at **3 ns** — more than **six orders of
-magnitude** below the **12–22 ms** a checkpoint write costs on this machine.
+magnitude** below the **12–22 ms** a put costs on this machine.
 
 ---
 
