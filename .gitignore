@@ -16,6 +16,11 @@ _coverage/
 # of the tree, and a gate run that leaves one behind must not stage it.
 *.log
 
+# The scratch files the store's own tests write into the working directory.
+# A test that fails before it can remove one leaves it behind, and it is
+# output, not part of the tree.
+tesseract_memory_db_test_*
+
 # The registry snapshots a tool materialises in the tree it is pointed at: the
 # `moonx` analysers fetch the analysed module's direct imports here. Output,
 # not part of the tree.
