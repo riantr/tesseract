@@ -276,7 +276,15 @@ fn main {
     } else {
       let words = @tesseract_memory_cli.words_of(text)
       let verb = if words.length() > 0 { words[0] } else { "" }
-      if verb == "index" || verb == "index-find" {
+      if @tesseract_memory_cli.is_branch(text) {
+        // The file carries **one** environment. A branch written into it would
+        // come back as a plain set of entries with the edge to its parent
+        // lost, so the command is refused before the work is done rather
+        // than after it cannot be undone.
+        @tesseract_memory_cli.warn(
+          "the file carries one environment; the branches are the in-memory store's (cmd/memory)",
+        )
+      } else if verb == "index" || verb == "index-find" {
         // The index commands are this binary's own, because the index is a
         // `.db` file and the layer is shared with a binary that has no `.db`.
         let index_file = match index_path {

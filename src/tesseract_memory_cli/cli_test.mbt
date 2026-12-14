@@ -283,6 +283,75 @@ test "asking what a key said before is not a use of it" {
 }
 
 ///|
+/// A fork command forks the store, and the commands after it work in the fork.
+///
+/// The fork takes everything the store held at that moment, and the root keeps
+/// its own entries: the two lines are separate, so a command after the fork
+/// cannot reach what the root holds.
+test "a fork command forks the store, and the commands after it work in the fork" {
+  let options = @tesseract_memory_cli.default_options()
+  let m = @tesseract_memory.new_memory_with_clock(
+    options.config(),
+    @tesseract_memory.memory_clock_manual(0L),
+  )
+  let scope = m.scope("default")
+  ignore(@tesseract_memory_cli.run_command(m, scope, "put k root", usage()))
+  ignore(@tesseract_memory_cli.run_command(m, scope, "fork feature", usage()))
+  ignore(@tesseract_memory_cli.run_command(m, scope, "put k branch", usage()))
+  assert_eq(m.get("k"), Some("branch"))
+  assert_eq(m.current_branch(), "feature")
+  // And the root is exactly where the fork left it.
+  ignore(@tesseract_memory_cli.run_command(m, scope, "branch main", usage()))
+  assert_eq(m.get("k"), Some("root"))
+  assert_eq(m.current_branch(), "main")
+}
+
+///|
+/// The branch commands are the ones a file cannot keep.
+///
+/// A binary whose memory lives in a file refuses them: the file carries one
+/// environment, and a branch written into it would come back with the edge to
+/// its parent lost. So the layer says which commands those are, and the
+/// binary that cannot keep them refuses them before the work is done.
+test "the branch commands are the ones a file cannot keep" {
+  assert_true(@tesseract_memory_cli.is_branch("fork feature"))
+  assert_true(@tesseract_memory_cli.is_branch("branch feature"))
+  assert_true(@tesseract_memory_cli.is_branch("branches"))
+  assert_false(@tesseract_memory_cli.is_branch("put k v"))
+  assert_false(@tesseract_memory_cli.is_branch(""))
+}
+
+///|
+/// A branch command that names one branch refuses the words it was given.
+///
+/// `branch work extra` must not switch to `work` and say nothing about the
+/// word it had thrown away — the same rule the scope command follows.
+test "a branch command that names one branch refuses the words it was given" {
+  let options = @tesseract_memory_cli.default_options()
+  let m = @tesseract_memory.new_memory_with_clock(
+    options.config(),
+    @tesseract_memory.memory_clock_manual(0L),
+  )
+  ignore(
+    @tesseract_memory_cli.run_command(
+      m,
+      m.scope("default"),
+      "fork feature",
+      usage(),
+    ),
+  )
+  ignore(
+    @tesseract_memory_cli.run_command(
+      m,
+      m.scope("default"),
+      "branch feature extra",
+      usage(),
+    ),
+  )
+  assert_eq(m.current_branch(), "feature")
+}
+
+///|
 /// An empty key is a word, and the store decides what it holds.
 ///
 /// The quoting can make one, and the memory takes it: a key is text, and the

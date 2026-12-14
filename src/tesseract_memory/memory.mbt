@@ -34,12 +34,20 @@
 /// total, which is a running count of the values, would then be counting
 /// something that is no longer there. The limits a memory enforces are only
 /// worth anything if the store cannot be edited behind its own back.
+///
+/// The `entries` and the `bytes` are **mutable** because a memory can be moved
+/// from one branch to another: the two are the environment the memory is
+/// working in, and switching branches swaps them. They are cells rather than
+/// plain fields, so a scope taken before the switch sees the switch — the same
+/// reason the byte total cannot drift between a memory and its scopes.
 pub struct Memory {
-  priv entries : Map[String, Map[String, Entry]]
+  priv mut entries : Map[String, Map[String, Entry]]
   priv mut bytes : Int64
   priv mut clock : MemoryClock
   priv mut config : Config
   priv stats : Stats
+  priv registry : Map[String, Branch]
+  priv mut current : String
 }
 
 ///|
@@ -220,8 +228,9 @@ pub fn new_memory_with(config : Config) -> Memory {
 ///|
 /// A memory with a full configuration, on a clock the caller controls.
 pub fn new_memory_with_clock(config : Config, clock : MemoryClock) -> Memory {
+  let entries : Map[String, Map[String, Entry]] = Map([])
   {
-    entries: Map([]),
+    entries,
     bytes: 0L,
     clock,
     config: usable(config),
@@ -235,6 +244,8 @@ pub fn new_memory_with_clock(config : Config, clock : MemoryClock) -> Memory {
       evictions: 0L,
       expirations: 0L,
     },
+    registry: root_branches(entries),
+    current: main_branch_name(),
   }
 }
 
@@ -787,16 +798,23 @@ pub fn Memory::versions_of(self : Memory, key : String) -> Array[String] {
 }
 
 ///|
-/// Forget everything, in every scope.
+/// Forget everything, in every scope and in every branch.
 ///
 /// The statistics are not reset: a memory that has served two thousand
 /// requests and was then cleared has still served two thousand requests.
 ///
 /// This is the **store's** reset, not a scope's: `Scope::clear` forgets one
-/// scope and leaves the others alone.
+/// scope and leaves the others alone. It is not a branch's either — a branch
+/// is a whole environment, and the store's reset forgets all of them, because
+/// a store that kept one branch's entries while dropping the others would be
+/// keeping a state nobody asked for.
 pub fn Memory::clear(self : Memory) -> Unit {
   self.entries.clear()
   self.bytes = 0L
+  for (_, branch) in self.registry.iter() {
+    branch.entries.clear()
+    branch.bytes = 0L
+  }
 }
 
 ///|

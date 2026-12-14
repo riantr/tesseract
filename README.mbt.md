@@ -1358,6 +1358,75 @@ moon run cmd/memory -- "put a the cat sat" "scope work" "put a the cat sat on th
 another one for the commands that follow, `scopes` lists them, and `search-all`
 looks in all of them at once — each hit prefixed with the scope it is in.
 
+### Branches
+
+> **This is in the working tree and in no published version yet.** The install
+> line above still names **0.1.21**, which does not have it — it ships with the
+> next release. The whole of it is in [`LOOP12.md`](LOOP12.md).
+
+A **branch** is a line of the memory's development. It has two things: the
+**parent edge** that says which line it was forked from, and the **environment**
+it holds — the entries, and what they weigh.
+
+```moonbit nocheck
+///|
+let m = @tesseract_memory.new_memory(100)
+ignore(m.put("todo", "ship it"))
+ignore(m.fork("feature"))
+ignore(m.switch_branch("feature"))
+ignore(m.put("todo", "ship the feature"))
+// The branch holds its own value...
+assert_eq(m.get("todo"), Some("ship the feature"))
+// ...and the line it was forked from keeps its own.
+ignore(m.switch_branch("main"))
+assert_eq(m.get("todo"), Some("ship it"))
+```
+
+Three rules, and everything else follows from them:
+
+- **A fork is a full copy at the fork point.** The branch starts with
+  everything the branch it was forked from held at that moment — every scope,
+  every entry — and the two lines then go their own ways.
+- **A fork does not touch its parent.** The parent keeps every entry it had,
+  keeps its byte total, and does not learn that the fork happened. A fork that
+  edited the parent would be a fork that lost work.
+- **The branch is a whole environment, not a partition of one.** It has its own
+  entries, its own byte total, its own scopes — and the store's clock, limits
+  and counters, which are the store's whatever branch it is in.
+
+The parent edge is a **name**, and the names form a tree: the root is `main`,
+every other branch was forked from one branch, and `Memory::ancestors` walks
+the chain back to the root.
+
+| | says |
+|---|---|
+| `Memory::fork(name)` | forks the environment the memory is in into a new branch |
+| `Memory::switch_branch(name)` | works in another branch, in place |
+| `Memory::current_branch()` | the branch the memory is in |
+| `Memory::branches()` | the branches, in order |
+| `Memory::branch(name)` | one branch, by name — `None` when there is none |
+| `Memory::ancestors(name)` | the chain of parents, the root first |
+| `main_branch_name()` | the root's name — `main` |
+
+The switch is **in place**: the memory a caller holds is the memory that
+changes, and a scope taken before the switch follows it — the scope is a window
+onto the memory rather than a copy of it.
+
+**A file carries one environment, so a durable store refuses a branch.**
+`DurableMemory::checkpoint` refuses while the memory is in a branch, and
+`cmd/memory_db` refuses the branch commands: a branch written into the file
+would come back as a plain set of entries with the edge to its parent lost. The
+refusal happens while the branch is still whole, not after the edge cannot be
+recovered.
+
+From a shell:
+
+```sh
+moon run cmd/memory -- "put todo ship it" "fork feature" "put todo ship the feature" "get todo"
+moon run cmd/memory -- "fork feature" "branches"
+moon run cmd/memory -- "fork feature" "branch main" "get todo"
+```
+
 ### The order of keys is by their letters
 
 `keys`, `entries`, `scopes` and the eviction tie-break are ordered **by the

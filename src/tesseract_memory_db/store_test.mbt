@@ -460,6 +460,44 @@ test "a checkpoint written on a lattice this build cannot address is refused" {
 }
 
 ///|
+/// A store working in a branch is not written to the file.
+///
+/// The file carries **one** environment. A branch written into it would come
+/// back as a plain set of entries with the edge to its parent lost, so the
+/// write is refused while the branch is still whole — and the refusal says
+/// which branch it was and what to do about it, rather than just failing.
+test "a store working in a branch is not written to the file" {
+  let path = scratch("branch")
+  remove(path)
+  let d = open_at(path, 10, 0L)
+  let handle = d.memory()
+  ignore(d.put("keep", "v").unwrap())
+  ignore(d.checkpoint().unwrap())
+  // The store's handle is the store, so the branch is the store's branch.
+  assert_true(handle.fork("feature"))
+  assert_true(handle.switch_branch("feature"))
+  ignore(handle.put("only-here", "w"))
+  let result = d.checkpoint()
+  assert_true(
+    match result {
+      Err(_) => true
+      Ok(_) => false
+    },
+  )
+  assert_true(
+    match result {
+      Err(message) => message.contains("feature") && message.contains("main")
+      Ok(_) => false
+    },
+  )
+  // And the file still holds the root's entries, not the branch's.
+  let again = open_at(path, 10, 0L)
+  assert_eq(again.get("keep"), Some("v"))
+  assert_eq(again.get("only-here"), None)
+  remove(path)
+}
+
+///|
 /// The handle the store hands out is the store itself.
 ///
 /// `DurableMemory::memory` returns the memory **by value**, and a value that

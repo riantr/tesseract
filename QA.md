@@ -1,12 +1,23 @@
-# QA — a deep sweep across nineteen dimensions
+# QA — a deep sweep across twenty-one dimensions
 
 Measured against the tree that ships as **v0.1.21** — the release that lets a key
-have spaces and a note say what it said before. The sweep itself was run against
-the **v0.1.19** tree, and the two **peer analyser** rows (17 and 18) still carry
-that round's numbers, recorded by the analysers' own versions; every other row
-has been re-measured against this release. Every number below was produced by a
-tool in `qa/`, and every tool prints where its number came from. A number that
-could not be measured says so instead of carrying an estimate.
+have spaces and a note say what it said before — and then against the tree that
+follows it, which adds the **branches** (`LOOP12.md`) and is not released yet.
+The sweep itself was run against the **v0.1.19** tree, and the two **peer
+analyser** rows (17 and 18) still carry that round's numbers, recorded by the
+analysers' own versions; every other row has been re-measured against this
+tree. Every number below was produced by a tool in `qa/`, and every tool prints
+where its number came from. A number that could not be measured says so instead
+of carrying an estimate.
+
+**The branch rows are ahead of the registry.** The branches are in the working
+tree and in no published version, so the symbol counts (rows 6 and 7) and the
+test count (row 4) are the **tree's**, not 0.1.21's — and row 7 says so in the
+place a reader would look for it: the **11** symbols in the drift are the branch
+API, and they are what the next release reconciles. The rows that measure
+behaviour the branches do not change (integration, Gherkin, E2E, DAST, SAST,
+fuzz, performance, load) moved by nothing, because the behaviours they measure
+did not move.
 
 **This round was QA'd by the two published analysers** —
 `riantr/moonbit_static_analysis@0.6.1` and `riantr/LunaFlow@0.1.41` — and the
@@ -106,26 +117,71 @@ license should not change what a consumer's code has to compile against.
 
 | # | dimension | the number | the tool |
 |---|---|---|---|
-| 1 | **SAST** | 74 files / 14 packages, **0 errors, 0 warnings**; 15 `unwrap`s classified as 8 guarded, 4 bounded, 3 waived, **0 unproven**; **0** SQL concatenations; 108 `Int64`→`Int` narrowings measured | `node qa/sast.mjs` |
+| 1 | **SAST** | 76 files / 14 packages, **0 errors, 0 warnings**; 15 `unwrap`s classified as 8 guarded, 4 bounded, 3 waived, **0 unproven**; **0** SQL concatenations; 108 `Int64`→`Int` narrowings measured | `node qa/sast.mjs` |
 | 2 | **DAST** | **119** hostile argv vectors against 5 binaries; **104** deliverable, all refused cleanly; 15 undeliverable (the OS command-line limit); **0 crashes, 0 hangs** | `node qa/dast.mjs` |
 | 3 | **Dependency / SCA** | **22** modules in the closure, **6** direct pins, every direct pin current — **two of them moved with this release** (proton **0.11.5**, proton_contract **0.11.5**); 0 yanked; vendored SQLite **3.49.1** against upstream 3.54.1; **14** NVD advisories, **0** reachable; **3** transitive pins behind and not movable here — the pin belongs to the package that depends on them | `node qa/deps.mjs` |
-| 4 | **Unit** | **469 tests, 469 passed, 0 failed**, on 4 check targets under `--deny-warn` — **from a deleted `_build/`**; the two nested modules pass **9/9** and **6/6** on `native` | `moon test --target wasm --deny-warn` |
+| 4 | **Unit** | **493 tests, 493 passed, 0 failed**, on 4 check targets under `--deny-warn`; the two nested modules pass **9/9** and **6/6** on `native` | `moon test --target wasm --deny-warn` |
 | 5 | **Integration** | **22** production edges across 14 packages (+1 test-only); **11** crossed by an in-tree test that names the other package; **11** covered only from outside the package | `node qa/integration.mjs` |
-| 6 | **API** | **555** public symbols (64 types, 180 fns, 301 methods, 10 consts); naming **100 %** conformant; **0 findings** — including the two the new format first produced (`to_markdown` was dead API and was deleted; `open_with_clock` is a waived pre-existing entry point) | `node qa/api.mjs` |
-| 7 | **Contract** | **555** symbols against the published 0.1.21: **0** working-tree defects, **0 drift**; the published interface files are byte-identical to the tree's (**15 identical, 0 differing**); the probe passes **9 tests, 9 passed** and `qa/fuzz` **6/6** against the artifact; **3** published-artifact findings (the registry's index naming `cmd/*` types, reproduced by every re-publish); **0** checks skipped | `node qa/contract.mjs` |
-| 8 | **Component** | **8** library packages, coverage from **23.1 %** (`tesseract_memory_cli`) to **97.4 %** (`tesseract_sqlite`); **0** API findings across the module's packages | `node qa/api.mjs`, `node qa/coverage.mjs` |
+| 6 | **API** | **566** public symbols (65 types, 182 fns, 309 methods, 10 consts); naming **100 %** conformant; **0 findings** — including the two the new format first produced (`to_markdown` was dead API and was deleted; `open_with_clock` is a waived pre-existing entry point) | `node qa/api.mjs` |
+| 7 | **Contract** | **566** symbols against the published 0.1.21: **0** working-tree defects, **11** in the drift — the branch symbols the registry does not carry yet, which is what the next release reconciles; the published interface files: **13 identical, 2 differing** (the two the branch API touches); the probe passes **9 tests, 9 passed** and `qa/fuzz` **6/6** against the artifact; **3** published-artifact findings (the registry's index naming `cmd/*` types, reproduced by every re-publish); **0** checks skipped | `node qa/contract.mjs` |
+| 8 | **Component** | **8** library packages, coverage from **24.6 %** (`tesseract_memory_cli`) to **97.4 %** (`tesseract_sqlite`); **0** API findings across the module's packages | `node qa/api.mjs`, `node qa/coverage.mjs` |
 | 9 | **Gherkin** | **7** features, **54** scenarios, **222** steps, **54/54** pass | `node qa/gherkin.mjs` |
-| 10 | **E2E** | **74** commands across **5** CLIs mapped onto **4** layers; **0** exercised by no layer; **5** exercised only by the unit suite; `cmd/sa` is now **driven live** against a real analyst run, which is what found §16's defect | `node qa/e2e.mjs` |
-| 11 | **Coverage** | whole module **3753/5270 = 71.2 %**; libraries **3753/4753 = 79.0 %**; binaries **0/517** | `moon coverage analyze -- -f cobertura`, `node qa/coverage.mjs` |
+| 10 | **E2E** | **80** commands across **5** CLIs mapped onto **4** layers; **0** exercised by no layer; **5** exercised only by the unit suite; `cmd/sa` is now **driven live** against a real analyst run, which is what found §16's defect | `node qa/e2e.mjs` |
+| 11 | **Coverage** | whole module **3819/5365 = 71.2 %**; libraries **3819/4845 = 78.8 %**; binaries **0/520**; `src/tesseract_memory` **89.4 %**, `branch.mbt` **97.6 %** — the one uncovered line is the unreachable arm in `save_current`, reported in `LOOP12.md` rather than left to look like coverage that means something | `moon coverage analyze -- -f cobertura`, `node qa/coverage.mjs` |
 | 12 | **Fuzz** | **6** properties × **3000** rounds ≈ **18,000** hostile statements, all pass, error vocabulary closed | `cd qa/fuzz && moon test --target native` |
 | 13 | **Performance** | over **two clean runs**: index rebuild exponent **0.73–0.74**, lookup **0.72–0.76**; the index's own share **0.29–0.35 ms/entry** against the store's **1.33–1.40 ms/entry**; checkpoint write **0.16–0.19**, size **0.52**; lattice cost **1.04–1.06**; opening the store **0.87–0.88** | `node qa/perf.mjs` |
 | 14 | **Load** | the durable store over 50 → 400 puts: exponent **1.20–1.22** — the cost of a put grows with the store; per-put **4.78–5.16 → 8.25–10.70 ms** (ratio 1.73–2.07×), the range now reaching past the old 255 ceiling. A command against a store of N entries costs one whole checkpoint write: **35–38 ms** at 50, **74–86 ms** at 255, **542–619 ms** at 1000 — the price of the new ceiling. The SQL store's own statements sit below the log clock's resolution (ratio 1.00–1.50×, **not resolved**) | `node qa/perf.mjs` |
-| 15 | **Duplicate code** | **27** duplicated blocks / **174** duplicated lines over 74 files (20 blocks in library code, 7 in tests) — four of the library blocks were a fact written out twice, and are now one fact (§16) | `node qa/dup.mjs` |
+| 15 | **Duplicate code** | **27** duplicated blocks / **174** duplicated lines over 76 files (20 blocks in library code, 7 in tests) — four of the library blocks were a fact written out twice, and are now one fact (§16); the branch model added **no** duplicated block | `node qa/dup.mjs` |
 | 16 | **Metrics** | this table; and the defects below, with the proof that each one was real | — |
 | 17 | **Peer static analysis** | `moonbit_static_analysis@0.6.1`: 91 files, **81 understood (89.0 %)**, **actionable = 0**; 651 notices, all scope limits; **9** withheld; the 10 partly-read files are one parser blind spot — a **tuple pattern in a `for` header**, of which this package has 38 — and the interface index was rebuilt from the **current** pins this time, not from a stale snapshot | `moonx riantr/moonbit_static_analysis@latest . --extern-iface-dir .repos` |
 | 18 | **Peer trace analysis** | `LunaFlow@0.1.41 --funnel`: 75 files, 1307 functions, 10 927 statements, **680 164** trace events, 103 040 steps, 8 taint sinks, level 3, **86** findings — of which **18** were checkable and **all 18 are false positives**, each refuted by running the code (see §14) — and the L3 layer now reports **2 VCs proved, 0 failed, 0 unknown**, where it reported none at all | `moonx riantr/LunaFlow@latest . --funnel` |
 | 19 | **Markdown format** | a durable memory written as a document: **13** new tests (9 codec, 4 file-level), **two mutants killed**, a hand-written document **byte-identical** after a read, and a consumer of the published **0.1.20** opens, writes, reopens by name and reads back | `node qa/api.mjs`, `moon test` |
 | 20 | **Version ring** | a note that is rewritten keeps what it said before: **26** new tests — **6** for the ring itself, **9** for the document and the store, **11** for the CLI's quoted key and its `versions` command; **six mutants killed** (the inverted rule turns **7** tests red, the writer without the version sections **3**, the reader without them **3**, the silent drop **1**, the greedy quote **1**, the missing line-break check **2**); the document's id moved to **markdown-2**, and a consumer of the published **0.1.21** rewrites a note, reopens the file and reads the old value back out of it | `node qa/api.mjs`, `moon test` |
+| 21 | **Branches** | a fork is a full copy at the fork point, and the two lines do not share their entries: **24** new tests — **20** for the branch model, **3** at the command seam, **1** for the durable store's refusal; **ten mutants killed**, and the eighth one **found a test that was passing for the wrong reason** (the root's name was being refused by the taken-name check, so the explicit root check was redundant and was removed); the language's `mut`-field copy semantics were **measured** before the model was written; the CLI grew `fork`/`branch`/`branches`, and the durable binary and `DurableMemory::checkpoint` both **refuse** a branch rather than flatten it into a file | `node qa/api.mjs`, `moon test` |
+
+---
+
+## The branch loop (unreleased)
+
+The tree now carries the **branches** — the parent edge and the
+branch-as-environment-state — and none of it is published yet. The whole of it
+is in [`LOOP12.md`](LOOP12.md); what belongs in the QA record is the part that
+is about *how* it was built rather than what it does.
+
+**The language's copy semantics were measured before the model was written.**
+A `Memory` is a value, and a branch holds one, so everything rests on what a
+`mut` field does when its struct is copied. A throwaway probe — deleted once it
+had answered — established that a `mut` field is a **shared cell**, that a `Map`
+field is shared by reference, and that assigning or clearing a `Map` through a
+copy is seen by the original. The last two are what make the branch switch work
+at all.
+
+**Ten mutants, ten reds** — and the eighth one earned its place. Accepting the
+root's own name as a fork target **did not** turn the test red: `fork("main")`
+was already being refused by the *taken-name* check, because the root is in the
+registry from the start. So the explicit root-name check was **removed** rather
+than kept — it was a line no mutation could tell apart from the code around it,
+and the test now says what is actually true (*the root's name is the root's
+own*).
+
+**The public surface grew by 11 symbols and no signature moved.** The audit's
+rule **A4.2** says a public symbol referenced only by the module's own tests is
+a finding, so the branch API had to be reachable from production code: the
+command layer grew `fork`, `branch` and `branches`, and every one of the ten
+new symbols is used there. **0 findings**, no waiver needed.
+
+**A file carries one environment, so a durable store refuses a branch.**
+`DurableMemory::checkpoint` refuses while the memory is in a branch, and
+`cmd/memory_db` refuses the branch commands. A branch written into the file
+would come back as a plain set of entries with the edge to its parent lost, and
+the refusal happens while the branch is still whole.
+
+**One line is uncovered, and it is reported rather than dressed up.**
+`branch.mbt`'s `save_current` has a `None` arm for the case where the branch the
+memory says it is in is not in the registry. That cannot happen — the root is
+there from the start, and `switch_branch` only ever sets the current name to
+one it has found — so the arm is kept rather than turned into a crash, and it
+is named here instead of being left to look like coverage that means something.
 
 ---
 
@@ -1077,7 +1133,7 @@ accessor of the two opaque value types returns the number the contract names.
   it has not been run against a 0.3.5 or 0.4.0 scan since the fix, though the
   unit suite still covers both grammars and stayed red-when-red / green-when-green.
 - **Coverage of `cmd/` is 0 %.** The binaries have no in-process tests; they
-  are driven as processes by `cli-smoke.mjs` (**112** checks) and `gui-smoke.mjs`
+  are driven as processes by `cli-smoke.mjs` (**119** checks) and `gui-smoke.mjs`
   (**45** checks), and the line-coverage tool cannot see that.
   `src/tesseract_memory_cli` was the same — 0 %, covered only from outside the
   package — and is now at **23.1 %** because it has a test file of its own.

@@ -40,6 +40,8 @@ pub fn filter_not_equals(String, String) -> MetadataFilter
 
 pub fn jaccard(String, String) -> Double
 
+pub fn main_branch_name() -> String
+
 pub fn memory_clock_manual(Int64) -> MemoryClock
 
 pub fn memory_clock_system() -> MemoryClock
@@ -87,6 +89,12 @@ pub fn utf8_bytes(String) -> Int64
 // Errors
 
 // Types and methods
+pub struct Branch {
+  // private fields
+}
+pub fn Branch::name(Self) -> String
+pub fn Branch::parent(Self) -> String?
+
 pub struct Config {
   capacity : Int32
   max_bytes : Int64
@@ -163,17 +171,22 @@ pub struct Memory {
   // private fields
 }
 pub fn Memory::advance(Self, Int64) -> Bool
+pub fn Memory::ancestors(Self, String) -> Array[String]
+pub fn Memory::branch(Self, String) -> Branch?
+pub fn Memory::branches(Self) -> Array[String]
 pub fn Memory::capacity(Self) -> Int32
 pub fn Memory::clear(Self) -> Unit
 pub fn Memory::clock(Self) -> MemoryClock
 pub fn Memory::config(Self) -> Config
 pub fn Memory::contains(Self, String) -> Bool
+pub fn Memory::current_branch(Self) -> String
 pub fn Memory::default_scope(Self) -> Scope
 pub fn Memory::delete(Self, String) -> Bool
 pub fn Memory::entries(Self) -> Array[Entry]
 pub fn Memory::entries_filtered(Self, MetadataFilter) -> Array[Entry]
 pub fn Memory::entries_of_kind(Self, String) -> Array[Entry]
 pub fn Memory::entry(Self, String) -> Entry?
+pub fn Memory::fork(Self, String) -> Bool
 pub fn Memory::get(Self, String) -> String?
 pub fn Memory::keys(Self) -> Array[String]
 pub fn Memory::kinds(Self) -> Array[(String, Int32)]
@@ -199,6 +212,7 @@ pub fn Memory::size(Self) -> Int32
 pub fn Memory::size_bytes(Self) -> Int64
 pub fn Memory::stats(Self) -> Stats
 pub fn Memory::sweep(Self) -> Int64
+pub fn Memory::switch_branch(Self, String) -> Bool
 pub fn Memory::touch(Self, String) -> Bool
 pub fn Memory::unpin(Self, String) -> Bool
 pub fn Memory::versions_of(Self, String) -> Array[String]

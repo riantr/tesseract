@@ -289,6 +289,31 @@ function main() {
     r = run("memory", ["put k1 aaa", "scope work", "put k2 bbb", "clear-all", "scopes"], dir);
     check("clear-all forgets every scope", lastLine(r.out), "(no scopes hold anything)");
 
+    // ---- cmd/memory: the branches ----
+    // A branch is a line of the store's development: it has a parent edge and
+    // an environment of its own. A fork is a full copy at the fork point, and
+    // the two lines are separate from then on — which is the check that
+    // matters, because a fork that shared its parent's entries would be a view
+    // of the parent rather than a line of its own.
+    r = run("memory", ["put k root", "fork feature", "put k branch", "get k"], dir);
+    check("a fork takes the store's entries with it", r.out.includes("k -> branch"), true, r.out + r.err);
+    r = run("memory", ["put k root", "fork feature", "put k branch", "branch main", "get k"], dir);
+    check("...and the root keeps its own", r.out.includes("k -> root"), true, r.out + r.err);
+
+    r = run("memory", ["fork feature", "branches"], dir);
+    check("the branches are listed", r.out.includes("feature  from main"), true, r.out + r.err);
+    check("...and the root is one of them", r.out.includes("main  from (the root)"), true, r.out + r.err);
+
+    r = run("memory", ["fork feature", "fork feature"], dir);
+    check("a name that is taken is refused", r.err.includes("could not fork feature"), true, r.out + r.err);
+    r = run("memory", ["branch nope"], dir);
+    check("a branch that is not there is refused", r.err.includes("no branch called nope"), true, r.out + r.err);
+
+    // The file carries one environment, so the durable binary refuses the
+    // branch commands rather than flattening a branch into the file.
+    r = run("memory_db", ["--file", "branch.db", "fork feature"], dir);
+    check("the durable store refuses the branch commands", r.err.includes("carries one environment"), true, r.out + r.err);
+
     // ---- cmd/memory: how much an entry counts ----
     // The importance is a weight in the search score, so the check is about
     // the *ranking*: the demoted entry is found less strongly.

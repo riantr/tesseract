@@ -425,7 +425,22 @@ fn flush(
 ///
 /// "Checkpoint" is the name of the operation, not of the format: a store opened
 /// as markdown writes its document through this same call.
+///
+/// A store that is working in a **branch** is refused. The file carries one
+/// environment, and a branch written into it would come back as a plain set of
+/// entries with the edge to its parent lost — so the write is refused while
+/// the branch is still whole, rather than done and then found to have thrown
+/// the edge away. A store on the root writes as it always did.
 pub fn DurableMemory::checkpoint(self : DurableMemory) -> Result[Int32, String] {
+  if self.memory.current_branch() != @tesseract_memory.main_branch_name() {
+    return Err(
+      "the file carries one environment, and this store is working in the branch " +
+      self.memory.current_branch() +
+      "; switch back to " +
+      @tesseract_memory.main_branch_name() +
+      " before it is written",
+    )
+  }
   flush(self.memory, self.path, self.format)
 }
 

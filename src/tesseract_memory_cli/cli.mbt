@@ -490,6 +490,16 @@ pub fn print_help(u : Usage) -> Unit {
     "  kinds                     the kinds this scope holds, and how many of each",
   )
   out("  scope <name>              work in another scope from here on")
+  out(
+    "  branch                   the branch the commands work in, and where it came from",
+  )
+  out("  branch <name>            work in another branch from here on")
+  out(
+    "  branches                 the branches, and the line each was forked from",
+  )
+  out(
+    "  fork <name>              fork this branch into a new one, and work in it",
+  )
   out("  sweep                     drop what has expired")
   out("  stats                     what the memory has done")
   out("  advance <ms>              move a manual clock forward")
@@ -512,6 +522,22 @@ pub fn print_help(u : Usage) -> Unit {
   )
   out("  --kind K                  the entry is of the kind K")
   out("")
+}
+
+///|
+/// Whether this command is about the branches.
+///
+/// A binary whose memory lives in a **file** refuses the branch commands: the
+/// file carries one environment, and a branch that was written into it would
+/// come back as a plain set of entries with the edge to its parent lost. So
+/// the layer says which commands those are, and the binary that cannot keep
+/// them says so before the work is done rather than after it is lost.
+pub fn is_branch(text : String) -> Bool {
+  let words = split_ws(text)
+  if words.length() == 0 {
+    return false
+  }
+  words[0] == "fork" || words[0] == "branch" || words[0] == "branches"
 }
 
 ///|
@@ -722,6 +748,18 @@ fn command(
     out(names.join(", "))
     return
   }
+  if verb == "fork" {
+    fork_branch(m, words)
+    return
+  }
+  if verb == "branch" {
+    branch_of(m, words)
+    return
+  }
+  if verb == "branches" {
+    branches_of(m)
+    return
+  }
   if verb == "kinds" {
     let kinds = scope.kinds()
     if kinds.length() == 0 {
@@ -928,6 +966,101 @@ fn put(scope : @tesseract_memory.Scope, words : Array[String]) -> Unit {
     out(key + " -> " + value)
   } else {
     warn("could not store " + key)
+  }
+}
+
+///|
+/// `fork <name>` — fork the environment the memory is in into a new branch.
+///
+/// The branch starts with everything the memory held at this moment, and the
+/// commands that follow work in it. The branch it was forked from keeps its
+/// own entries: the two lines are separate from here on.
+///
+/// A name that is taken is refused, and so is the root's own name — a second
+/// line under the root's name would be two lines with one name.
+fn fork_branch(m : @tesseract_memory.Memory, words : Array[String]) -> Unit {
+  if words.length() < 2 {
+    warn("fork needs a name")
+    return
+  }
+  if words.length() > 2 {
+    warn(
+      "fork takes one name, and this is " +
+      (words.length() - 1).to_string() +
+      ". A name with spaces goes in quotes: fork \"two words\"",
+    )
+    return
+  }
+  let name = words[1]
+  let parent = m.current_branch()
+  if !m.fork(name) {
+    warn(
+      "could not fork " +
+      name +
+      ": the name is taken, or it is the root's own name",
+    )
+    return
+  }
+  if !m.switch_branch(name) {
+    warn("could not work in " + name)
+    return
+  }
+  out("branch -> " + name + " (forked from " + parent + ")")
+}
+
+///|
+/// `branch [<name>]` — work in another branch, or say which one this is.
+///
+/// With no name it says where the memory is and how it got there: the chain
+/// of branches it was forked from, the root first. With a name it works in
+/// that branch, and the commands that follow write into it.
+fn branch_of(m : @tesseract_memory.Memory, words : Array[String]) -> Unit {
+  if words.length() == 1 {
+    let current = m.current_branch()
+    if current == @tesseract_memory.main_branch_name() {
+      out("branch -> " + current + " (the root)")
+      return
+    }
+    out("branch -> " + current + " (" + m.ancestors(current).join(" <- ") + ")")
+    return
+  }
+  if words.length() > 2 {
+    warn(
+      "branch takes one name, and this is " +
+      (words.length() - 1).to_string() +
+      ". A name with spaces goes in quotes: branch \"two words\"",
+    )
+    return
+  }
+  let name = words[1]
+  if !m.switch_branch(name) {
+    warn("there is no branch called " + name)
+    return
+  }
+  out("branch -> " + name)
+}
+
+///|
+/// `branches` — the branches, and the line each of them was forked from.
+///
+/// The root is one of them: it is the line the others were forked from, and a
+/// caller asking what branches exist wants the whole tree.
+fn branches_of(m : @tesseract_memory.Memory) -> Unit {
+  let names = m.branches()
+  if names.length() == 0 {
+    out("(no branches)")
+    return
+  }
+  for name in names {
+    let branch = match m.branch(name) {
+      None => continue
+      Some(b) => b
+    }
+    let parent = match branch.parent() {
+      None => "(the root)"
+      Some(p) => p
+    }
+    out("  " + branch.name() + "  from " + parent)
   }
 }
 
