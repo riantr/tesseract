@@ -88,7 +88,7 @@ switch sees the branch.
 
 ## What the tests pin
 
-`src/tesseract_memory/branch_test.mbt` — 20 tests, on a manual clock, so each
+`src/tesseract_memory/branch_test.mbt` — 22 tests, on a manual clock, so each
 of them is a number rather than a race.
 
 | the rule | the test |
@@ -227,14 +227,20 @@ environment, and a branch written into it would come back as a plain set of
 entries with the edge to its parent lost. The refusal happens before the work
 is done, not after it cannot be undone.
 
-The same refusal is in the library, and it is in **three** places, because a
+The same refusal is in the library, and it is in **four** places, because a
 guard that only some of the paths carry is a guard that can be walked around:
 
 | where | what it refuses |
 |---|---|
-| `DurableMemory::checkpoint` | writing the file while in a branch |
+| `flush` — the one place every write to the file goes through | writing the file while in a branch |
 | `DurableScope::act` — every scope write | the same, **before** the memory is touched |
+| `DurableScope::clear` | clearing a scope of a store that is in a branch |
 | `DurableMemory::reload` | reading the file back into a branch |
+
+`DurableMemory::checkpoint` is **not** one of them, and the distinction is
+worth keeping: it delegates to `flush` rather than deciding for itself, so a
+new way of writing the file inherits the refusal instead of having to remember
+to add it.
 
 The scope's refusal comes **first** on purpose: a scope that changed the memory
 and then failed to write would leave the memory and the file out of step, and
@@ -251,7 +257,7 @@ everything else, and the test says so.
 ## The boundary of this increment
 
 **What is done:** the data model, the parent edge, the branch environment, the
-acceptance tests, the commands, the three refusals that keep a file honest, and
+acceptance tests, the commands, the refusals that keep a file honest, and
 one defect in the published reader that this loop turned up on the way.
 
 **What is not done, and is deliberately not claimed:**
@@ -290,6 +296,32 @@ On `moon 0.1.20261126` (`moonc v1.0.0-rc1+3c0520448`).
 | coverage | whole module **3819/5365 = 71.2 %** · libraries **3819/4845 = 78.8 %** · `src/tesseract_memory` **89.4 %** · `branch.mbt` **97.6 %** |
 | duplicate code | **27** blocks / **174** lines over 76 files — the branch model added **no** duplicated block |
 | the nested modules | `qa/contract_probe` **9/9** and `qa/fuzz` **6/6**, gated again against the **published** package |
+| the branch model's cost on the write path | the refusal on a file write is **3 ns** (2–5 ns over **10⁸** calls), against a checkpoint write of **12–22 ms** on this machine; the write path and the memory's construction are **not resolved** against the pre-Loop-3 tree — the run-to-run spread inside one side is wider than the distance between the two sides |
+
+### The performance rows were not re-measured
+
+The machine ran at **57–88 %** load for both attempts, and the desktop app and
+the agent itself are the load. An exponent fitted over a busy machine is not
+comparable with one fitted over a quiet one, so `QA.md`'s rows **13** and **14**
+keep the **0.1.21 record** and are marked as **not re-measured this round**.
+
+What the branch model adds to the measured path was measured instead, with a
+throwaway probe that was deleted once it had answered:
+
+| what | how | the number |
+|---|---|---|
+| the refusal on a file write | the same comparison **10⁸** times, against an empty loop | **2–5 ns** per call, median **3 ns** |
+| the write path as a whole | the pre-Loop-3 tree against this one, interleaved, **6** rounds of **255** puts | **not resolved** — **2410–6524 ms** on one side, **3215–5623 ms** on the other |
+| building a memory | the same probe in both trees, alternating, **10⁶** constructions | **not resolved** — the tree *without* the registry measured **488–514 ns** against **404–458 ns** with it, which the code forbids |
+
+Two of the three are negative results, and they are recorded as such rather
+than turned into a claim: the side carrying more work measured faster in both
+comparisons, so the difference belongs to the two builds and not to the branch
+model. What can be said is structural — the refusal is one field read and one
+string comparison per file write, and the registry is one map with one entry
+per memory built — and the only one of those the machine could resolve is the
+comparison, at **3 ns**: more than six orders of magnitude below the write it
+sits in.
 
 ### The one uncovered line
 

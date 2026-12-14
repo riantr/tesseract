@@ -1420,12 +1420,13 @@ The switch is **in place**: the memory a caller holds is the memory that
 changes, and a scope taken before the switch follows it — the scope is a window
 onto the memory rather than a copy of it.
 
-**A file carries one environment, so a durable store refuses a branch.**
-`DurableMemory::checkpoint` refuses while the memory is in a branch, and
-`cmd/memory_db` refuses the branch commands: a branch written into the file
-would come back as a plain set of entries with the edge to its parent lost. The
-refusal happens while the branch is still whole, not after the edge cannot be
-recovered.
+**A file carries one environment, so a durable store refuses a branch.** The
+refusal sits in the store's `flush` — the one place every write to the file
+goes through — and in `DurableScope::act`, `DurableScope::clear` and
+`DurableMemory::reload`, and `cmd/memory_db` refuses the branch commands: a
+branch written into the file would come back as a plain set of entries with the
+edge to its parent lost. The refusal happens while the branch is still whole,
+not after the edge cannot be recovered.
 
 From a shell:
 

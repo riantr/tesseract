@@ -131,15 +131,15 @@ license should not change what a consumer's code has to compile against.
 | 10 | **E2E** | **80** commands across **5** CLIs mapped onto **4** layers; **0** exercised by no layer; **5** exercised only by the unit suite; `cmd/sa` is now **driven live** against a real analyst run, which is what found §16's defect | `node qa/e2e.mjs` |
 | 11 | **Coverage** | whole module **3819/5365 = 71.2 %**; libraries **3819/4845 = 78.8 %**; binaries **0/520**; `src/tesseract_memory` **89.4 %**, `branch.mbt` **97.6 %** — the one uncovered line is the unreachable arm in `save_current`, reported in `LOOP12.md` rather than left to look like coverage that means something | `moon coverage analyze -- -f cobertura`, `node qa/coverage.mjs` |
 | 12 | **Fuzz** | **6** properties × **3000** rounds ≈ **18,000** hostile statements, all pass, error vocabulary closed | `cd qa/fuzz && moon test --target native` |
-| 13 | **Performance** | over **two clean runs**: index rebuild exponent **0.73–0.74**, lookup **0.72–0.76**; the index's own share **0.29–0.35 ms/entry** against the store's **1.33–1.40 ms/entry**; checkpoint write **0.16–0.19**, size **0.52**; lattice cost **1.04–1.06**; opening the store **0.87–0.88** | `node qa/perf.mjs` |
-| 14 | **Load** | the durable store over 50 → 400 puts: exponent **1.20–1.22** — the cost of a put grows with the store; per-put **4.78–5.16 → 8.25–10.70 ms** (ratio 1.73–2.07×), the range now reaching past the old 255 ceiling. A command against a store of N entries costs one whole checkpoint write: **35–38 ms** at 50, **74–86 ms** at 255, **542–619 ms** at 1000 — the price of the new ceiling. The SQL store's own statements sit below the log clock's resolution (ratio 1.00–1.50×, **not resolved**) | `node qa/perf.mjs` |
+| 13 | **Performance** | **not re-measured this round** — the machine ran at **57–88 %** load, and a busy machine's figures are not comparable with the quiet-machine record, so these are the **0.1.21 numbers** (over **two clean runs**): index rebuild exponent **0.73–0.74**, lookup **0.72–0.76**; the index's own share **0.29–0.35 ms/entry** against the store's **1.33–1.40 ms/entry**; checkpoint write **0.16–0.19**, size **0.52**; lattice cost **1.04–1.06**; opening the store **0.87–0.88**. What the branch model added to this path **was** measured, and it is **3 ns** per file write — six orders of magnitude below the write — while the write path as a whole is **not resolved** against the pre-Loop-3 tree (see below) | `node qa/perf.mjs` |
+| 14 | **Load** | **not re-measured this round** — the same reason as row 13; these are the **0.1.21 numbers**: the durable store over 50 → 400 puts: exponent **1.20–1.22** — the cost of a put grows with the store; per-put **4.78–5.16 → 8.25–10.70 ms** (ratio 1.73–2.07×), the range now reaching past the old 255 ceiling. A command against a store of N entries costs one whole checkpoint write: **35–38 ms** at 50, **74–86 ms** at 255, **542–619 ms** at 1000 — the price of the new ceiling. The SQL store's own statements sit below the log clock's resolution (ratio 1.00–1.50×, **not resolved**) | `node qa/perf.mjs` |
 | 15 | **Duplicate code** | **27** duplicated blocks / **174** duplicated lines over 76 files (20 blocks in library code, 7 in tests) — four of the library blocks were a fact written out twice, and are now one fact (§16); the branch model added **no** duplicated block | `node qa/dup.mjs` |
 | 16 | **Metrics** | this table; and the defects below, with the proof that each one was real | — |
 | 17 | **Peer static analysis** | `moonbit_static_analysis@0.6.1`: 91 files, **81 understood (89.0 %)**, **actionable = 0**; 651 notices, all scope limits; **9** withheld; the 10 partly-read files are one parser blind spot — a **tuple pattern in a `for` header**, of which this package has 38 — and the interface index was rebuilt from the **current** pins this time, not from a stale snapshot | `moonx riantr/moonbit_static_analysis@latest . --extern-iface-dir .repos` |
 | 18 | **Peer trace analysis** | `LunaFlow@0.1.41 --funnel`: 75 files, 1307 functions, 10 927 statements, **680 164** trace events, 103 040 steps, 8 taint sinks, level 3, **86** findings — of which **18** were checkable and **all 18 are false positives**, each refuted by running the code (see §14) — and the L3 layer now reports **2 VCs proved, 0 failed, 0 unknown**, where it reported none at all | `moonx riantr/LunaFlow@latest . --funnel` |
 | 19 | **Markdown format** | a durable memory written as a document: **13** new tests (9 codec, 4 file-level), **two mutants killed**, a hand-written document **byte-identical** after a read, and a consumer of the published **0.1.20** opens, writes, reopens by name and reads back | `node qa/api.mjs`, `moon test` |
 | 20 | **Version ring** | a note that is rewritten keeps what it said before: **26** new tests — **6** for the ring itself, **9** for the document and the store, **11** for the CLI's quoted key and its `versions` command; **six mutants killed** (the inverted rule turns **7** tests red, the writer without the version sections **3**, the reader without them **3**, the silent drop **1**, the greedy quote **1**, the missing line-break check **2**); the document's id moved to **markdown-2**, and a consumer of the published **0.1.21** rewrites a note, reopens the file and reads the old value back out of it | `node qa/api.mjs`, `moon test` |
-| 21 | **Branches** | a fork is a full copy at the fork point, and the two lines do not share their entries: **29** new tests — **22** for the branch model, **3** at the command seam, **4** for the durable store's refusals; **fourteen mutants killed**, and two of them **found a test that was measuring something other than what it said** (the root's name was being refused by the taken-name check, so the explicit root check was redundant and was removed; the branch's capacity was expected to be refused where the tier evicts); the language's `mut`-field copy semantics were **measured** before the model was written; the CLI grew `fork`/`branch`/`branches`, and the durable binary, `DurableMemory::checkpoint` and `DurableMemory::reload` all **refuse** a branch rather than flatten it into a file. The loop also found and fixed a **published defect**: the markdown reader could not read a document whose manual clock stood at zero, which is exactly what `cmd/memory_db --manual-clock` writes | `node qa/api.mjs`, `moon test` |
+| 21 | **Branches** | a fork is a full copy at the fork point, and the two lines do not share their entries: **30** new tests — **22** for the branch model, **3** at the command seam, **4** for the durable store's refusals and **1** for the markdown reader; **fourteen mutants killed**, and two of them **found a test that was measuring something other than what it said** (the root's name was being refused by the taken-name check, so the explicit root check was redundant and was removed; the branch's capacity was expected to be refused where the tier evicts); the language's `mut`-field copy semantics were **measured** before the model was written; the CLI grew `fork`/`branch`/`branches`, and the durable binary, the store's `flush`, `DurableScope::act`, `DurableScope::clear` and `DurableMemory::reload` all **refuse** a branch rather than flatten it into a file. The loop also found and fixed a **published defect**: the markdown reader could not read a document whose manual clock stood at zero, which is exactly what `cmd/memory_db --manual-clock` writes | `node qa/api.mjs`, `moon test` |
 
 ---
 
@@ -158,7 +158,7 @@ field is shared by reference, and that assigning or clearing a `Map` through a
 copy is seen by the original. The last two are what make the branch switch work
 at all.
 
-**Ten mutants, ten reds** — and the eighth one earned its place. Accepting the
+**Fourteen mutants, fourteen reds** — and the eighth one earned its place. Accepting the
 root's own name as a fork target **did not** turn the test red: `fork("main")`
 was already being refused by the *taken-name* check, because the root is in the
 registry from the start. So the explicit root-name check was **removed** rather
@@ -169,14 +169,19 @@ own*).
 **The public surface grew by 11 symbols and no signature moved.** The audit's
 rule **A4.2** says a public symbol referenced only by the module's own tests is
 a finding, so the branch API had to be reachable from production code: the
-command layer grew `fork`, `branch` and `branches`, and every one of the ten
+command layer grew `fork`, `branch` and `branches`, and every one of the eleven
 new symbols is used there. **0 findings**, no waiver needed.
 
-**A file carries one environment, so a durable store refuses a branch.**
-`DurableMemory::checkpoint` refuses while the memory is in a branch, and
-`cmd/memory_db` refuses the branch commands. A branch written into the file
-would come back as a plain set of entries with the edge to its parent lost, and
-the refusal happens while the branch is still whole.
+**A file carries one environment, so a durable store refuses a branch.** The
+refusal is in the library's **four** places, and `flush` is the one that
+matters: it is the chokepoint every write to the file goes through, so a new
+way of writing inherits the refusal rather than having to remember it.
+`DurableScope::act` refuses **before** the memory is touched,
+`DurableScope::clear` refuses too, `DurableMemory::reload` refuses reading the
+file back into a branch, and `cmd/memory_db` refuses the branch commands. A
+branch written into the file would come back as a plain set of entries with
+the edge to its parent lost, and the refusal happens while the branch is still
+whole.
 
 **One line is uncovered, and it is reported rather than dressed up.**
 `branch.mbt`'s `save_current` has a `None` arm for the case where the branch the
@@ -184,6 +189,34 @@ memory says it is in is not in the registry. That cannot happen — the root is
 there from the start, and `switch_branch` only ever sets the current name to
 one it has found — so the arm is kept rather than turned into a crash, and it
 is named here instead of being left to look like coverage that means something.
+
+**The performance rows were not re-measured, and what was measured instead.**
+The machine was at **57–88 %** load for both attempts — the desktop app and the
+agent itself are the load — so the numbers `node qa/perf.mjs` produced are a
+fact about the machine rather than about the program. An exponent fitted over a
+busy machine is not comparable with one fitted over a quiet one, and the
+harness says so itself: *a process that starts up in 35 ms says more about the
+machine than about the program*. Rows **13** and **14** therefore keep the
+**0.1.21 record**, which was measured on a quiet machine, and are marked as
+**not re-measured this round** rather than overwritten with figures this
+machine cannot produce.
+
+What Loop 3 added to the measured path was measured instead, because that is
+the only performance question this increment raises:
+
+| what | how | the number |
+|---|---|---|
+| the refusal on a file write | the same comparison **10⁸** times, against an empty loop | **2–5 ns** per call, median **3 ns** |
+| the branch model's cost on the whole write path | the tree from before the branch model against this one, **interleaved**, **6** rounds of **255** puts each | **not resolved** — one side ran **2410–6524 ms** and the other **3215–5623 ms**: a spread wider than the distance between the medians, and the side carrying more work measured faster |
+| the cost of building a memory | the same probe in both trees, alternating, **10⁶** constructions each | **not resolved** — the tree *without* the registry measured **488–514 ns** against **404–458 ns** *with* it, which the code forbids: the difference belongs to the two builds, not to the branch model |
+
+Two of the three are negative results, and they are reported as such: a
+measurement that cannot separate the two things it was asked to separate is a
+measurement of neither. What the branch model adds to the write path is
+**structurally** one field read and one string comparison per file write, and
+one map with one entry per memory built; the only one of those the machine
+could resolve is the comparison, at **3 ns** — more than **six orders of
+magnitude** below the **12–22 ms** a checkpoint write costs on this machine.
 
 ---
 
@@ -1081,6 +1114,17 @@ accessor of the two opaque value types returns the number the contract names.
 
 ## What is not claimed
 
+- **The performance and load rows were not re-measured this round.** The
+  machine ran at **57–88 %** load, so an exponent fitted here would describe
+  the machine rather than the program; rows **13** and **14** keep the
+  **0.1.21 record** and say so. What *was* measured is the branch model's own
+  cost on the write path — **3 ns** per file write — and two **negative**
+  results: the write path and the memory's construction are **not resolved**
+  against the pre-Loop-3 tree, because the run-to-run spread inside one side
+  is wider than the distance between the two sides. A measurement that cannot
+  separate what it was asked to separate is a measurement of neither, and the
+  branch model is therefore **not claimed** to be free — only to be small
+  where it could be measured.
 - **The published 0.1.21 was verified from the outside, and that is not the
   same as audited.** Verified: the registry reports `latest = 0.1.21`,
   `build = success`, `license = MIT`, `yanked = False`; the checkpoint probe
