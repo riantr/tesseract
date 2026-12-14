@@ -7,9 +7,11 @@ have spaces and a note say what it said before.
 The sweep itself was run against the **v0.1.19** tree, and the two **peer
 analyser** rows (17 and 18) still carry that round's numbers, recorded by the
 analysers' own versions; every other row has been re-measured against this
-tree. Every number below was produced by a tool in `qa/`, and every tool prints
-where its number came from. A number that could not be measured says so instead
-of carrying an estimate.
+tree — **except rows 13 and 14**, the performance and load rows, which the
+branch round could not re-measure on a loaded machine and which keep the
+**0.1.21 record** (see *What is not claimed*). Every number below was produced
+by a tool in `qa/`, and every tool prints where its number came from. A number
+that could not be measured says so instead of carrying an estimate.
 
 **The branch rows are published now.** The branches ship in **0.1.22**, so the
 symbol counts (rows 6 and 7) and the test count (row 4) are both the tree's and
