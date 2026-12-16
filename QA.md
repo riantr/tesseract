@@ -1,4 +1,4 @@
-# QA — a deep sweep across twenty-one dimensions
+# QA — a deep sweep across twenty-two dimensions
 
 Measured against the tree that ships as **v0.1.22** — the release that adds the
 **branches** (`LOOP12.md`) and lets a document whose clock stood at zero be read
@@ -9,8 +9,10 @@ analyser** rows (17 and 18) still carry that round's numbers, recorded by the
 analysers' own versions; every other row has been re-measured against this
 tree — **except rows 13 and 14**, the performance and load rows, which the
 branch round could not re-measure on a loaded machine and which keep the
-**0.1.21 record** (see *What is not claimed*). Every number below was produced
-by a tool in `qa/`, and every tool prints where its number came from. A number
+**0.1.21 record** (see *What is not claimed*). Row **22** is new this round: the
+peer SAST analyser `riantr/LunaShield@0.4.15` was run against this tree (see
+*The LunaShield sweep*). Every number below was produced by a tool in `qa/` or
+by a named analyser, and every tool prints where its number came from. A number
 that could not be measured says so instead of carrying an estimate.
 
 **The branch rows are published now.** The branches ship in **0.1.22**, so the
@@ -158,6 +160,7 @@ license should not change what a consumer's code has to compile against.
 | 19 | **Markdown format** | a durable memory written as a document: **13** new tests (9 codec, 4 file-level), **two mutants killed**, a hand-written document **byte-identical** after a read, and a consumer of the published **0.1.20** opens, writes, reopens by name and reads back | `node qa/api.mjs`, `moon test` |
 | 20 | **Version ring** | a note that is rewritten keeps what it said before: **26** new tests — **6** for the ring itself, **9** for the document and the store, **11** for the CLI's quoted key and its `versions` command; **six mutants killed** (the inverted rule turns **7** tests red, the writer without the version sections **3**, the reader without them **3**, the silent drop **1**, the greedy quote **1**, the missing line-break check **2**); the document's id moved to **markdown-2**, and a consumer of the published **0.1.21** rewrites a note, reopens the file and reads the old value back out of it | `node qa/api.mjs`, `moon test` |
 | 21 | **Branches** | a fork is a full copy at the fork point, and the two lines do not share their entries: **30** new tests — **22** for the branch model, **3** at the command seam, **4** for the durable store's refusals and **1** for the markdown reader; **fourteen mutants killed**, and two of them **found a test that was measuring something other than what it said** (the root's name was being refused by the taken-name check, so the explicit root check was redundant and was removed; the branch's capacity was expected to be refused where the tier evicts); the language's `mut`-field copy semantics were **measured** before the model was written; the CLI grew `fork`/`branch`/`branches`, and the durable binary, the store's `flush`, `DurableScope::act`, `DurableScope::clear` and `DurableMemory::reload` all **refuse** a branch rather than flatten it into a file. The loop also found and fixed a **published defect**: the markdown reader could not read a document whose manual clock stood at zero, which is exactly what `cmd/memory_db --manual-clock` writes | `node qa/api.mjs`, `moon test` |
+| 22 | **Peer SAST — LunaShield** | `riantr/LunaShield@0.4.15` over the tree with `README.mbt.md` excluded: **96** files / **1 436 774** bytes (80 `.mbt`, 15 `.mjs`, 1 `.json`) — **0 raw hits, 0 findings, 0 warnings**, in the default mode, `--taint report` and `--taint strict`; **1682** skipped — 1610 ignored (the `.repos` dependency snapshot, `dist/`, the excluded README), 72 unregistered language; **9 of the 11 MoonBit rules** made to fire on planted probes (MB006 and MB009 not exercised); the root scan **without** the exclusion **traps** in the published artifact (`RuntimeError: unreachable`, exit 1) — the tool's literate `.mbt.md` reader indexes UTF-16 code units and unwraps, and this README holds one non-BMP character (`🍎`, U+1F34E); the README scanned separately with that character substituted: 1 file, **0** findings | `moonx riantr/LunaShield@latest . --ignore README.mbt.md --format console,json --out <dir>` |
 
 ---
 
@@ -235,6 +238,76 @@ measurement of neither. What the branch model adds to the write path is
 one map with one entry per memory built; the only one of those the machine
 could resolve is the comparison, at **3 ns** — more than **six orders of
 magnitude** below the **12–22 ms** a put costs on this machine.
+
+---
+
+## The LunaShield sweep (2026-12-16, against the 0.1.22 tree)
+
+**What was asked and what came back.** `moonx riantr/LunaShield@latest` —
+resolved to **0.4.15** — was run over the repository root. The default run does
+**not** finish: it traps in the published artifact (`RuntimeError: unreachable`,
+exit 1) and prints no report. The trap is in the tool, not in the tree, and it
+was bisected to one character in one file.
+
+**The trap: a non-BMP character in a literate file.** The bisection found the
+same property in every tree that traps and in no tree that passes: `.mbt.md`
+files. `_build/wasm-gc` traps while `_build/wasm` (416 files, 60 scanned) passes;
+`_build/wasm-gc/release/format` traps while its `src` (68 scanned) and `cmd` (8
+scanned) subdirectories each pass; and a directory holding only `README.mbt.md`
+traps. A synthetic `.mbt.md` with a live fence passes, so the trigger is content.
+`README.mbt.md` holds exactly **one** non-BMP character — `🍎` (U+1F34E) in a
+sentence about code units — and replacing it makes the directory pass. A minimal
+probe fixes the shape: a `.mbt.md` with `🍎` on a prose line, inside a fence, in
+a fence's info string, or after a fence all trap; the same file with CJK (BMP)
+prose passes. In `libs/source-file/literate.mbt` the literate reader indexes the
+text by **UTF-16 code unit** and calls `.to_char().unwrap()`; a surrogate half
+has no char and the unwrap panics. The sentence that trips it is the one that
+says `String::length` counts code units — `苹果` is 2 and `🍎` is 2 — so the tool
+fails on the very character its text is about.
+
+**The workaround, and what it leaves out.** `--ignore README.mbt.md` lets the
+whole-root scan finish: **1778** files discovered, **96** scanned, **1682**
+skipped — **1610** ignored (the `.repos` dependency snapshot, `dist/`, the
+excluded README) and **72** unregistered language — **1 436 774** bytes scanned,
+**0 raw hits, 0 findings, 0 warnings**, exit 0, **15.1 s**. The 96 are every
+tracked source file in a language the tool knows: 68 under `src/`, 17 under
+`qa/` (13 `.mjs`, 4 `.mbt` in the two nested modules), 8 under `cmd/`,
+`cli-smoke.mjs`, `gui-smoke.mjs` and `proton.project.json` — 80 `.mbt`, 15
+`.mjs`, 1 `.json`. The same scan with `--taint report` and `--taint strict`
+gives the same counts. The one file the workaround excludes, `README.mbt.md`,
+was scanned separately as a copy with `🍎` replaced by one ASCII character: 1
+file, 135 454 bytes, **0** findings. In the report the hand-excluded README is
+listed as `README.mbt.md (ignored)` — the same reason a `.gitignore` match gets —
+so the report alone does not say that an operator excluded it. The matcher is
+applied to files rather than directories, so `--exclude <dir>` marks a tree's
+files as ignored but does not stop the walk from entering it; `--shard 0/20` on
+`.mooncakes` scanned 66 files and reported 7 findings, which is the other way
+past a trapping file — by not giving it to the run.
+
+**Nine of the eleven MoonBit rules were made to fire.** A zero is only a
+measurement if the rules can fire at all. Two planted probes (one via
+`--source`, one a temporary directory) produced **9** findings from **9** raw
+hits across 9 of the 11 MoonBit rules — MB001, MB002, MB003, MB004, MB005,
+MB007, MB008, MB010, MB011 — so the grammar, the rule pack and the report path
+all work on this tree's language. MB006 (TLS `verify=false`) and MB009 (HMAC
+MD5) were not exercised. No JavaScript or JSON rule was planted: the 15 `.mjs`
+files call `spawnSync` with argument arrays and constant paths, shapes the JS
+rules (`eval`, `exec` concatenation, `new Function`, `readFile` with user input)
+do not name.
+
+**Two more ways a run says zero without having looked.** A **single file** given
+as the target is not scanned at all — `discover` reads the path as a directory,
+the read fails, and the console prints `0 scanned, 1 skipped` with exit 0 and no
+error — so every per-file probe reports a clean file it never read. And the trap
+exits **1**, the code the tool documents for "findings at or above `--fail-on`",
+so a wrapper that reads exit 1 as "findings" cannot tell a crash from a hit
+(with `--fail-on never` the trap still exits 1).
+
+**What was revised here, and what was not.** Nothing in the code changed:
+LunaShield named no finding in the tree. `README.mbt.md`'s `🍎` was **not**
+removed — the sentence is correct and the defect is the tool's — and this row,
+this section, the *What is not claimed* bullet and the reproduce line are the
+record.
 
 ---
 
@@ -1143,6 +1216,18 @@ accessor of the two opaque value types returns the number the contract names.
   separate what it was asked to separate is a measurement of neither, and the
   branch model is therefore **not claimed** to be free — only to be small
   where it could be measured.
+- **The LunaShield sweep's 0 findings is a statement about 96 files under 86
+  rules, not a verdict that the tree has no defect.** `riantr/LunaShield@0.4.15`
+  scanned **96** files / **1 436 774** bytes under the **31** rules that apply to
+  the languages present (11 MoonBit, 10 JavaScript, 10 JSON); **9** of the 11
+  MoonBit rules were shown to fire on planted probes and the other two were not
+  exercised. **72** files were skipped as unregistered language (`.md`, `.pkg`,
+  `.mbti`, `.feature`, `.ps1`, `.html`, `.png`, …), the `.repos` dependency
+  snapshot and `dist/` were ignored, and `README.mbt.md` was scanned only with
+  its one non-BMP character substituted — the unmodified file traps the tool's
+  literate reader. The run says: no rule in that pack matched on those 96 files
+  (`raw_hits = 0`). It does not cover the 72 skipped files, and it is not a
+  vulnerability assessment.
 - **The published 0.1.22 was verified from the outside, and that is not the
   same as audited.** Verified: the registry reports `latest = 0.1.22`,
   `build = success`, `license = MIT`, `yanked = False`; the publish workflow
@@ -1260,6 +1345,8 @@ node qa/contract.mjs      # published surface, checkpoint contract, error codes
 node qa/e2e.mjs           # command surface across four layers
 node qa/gherkin.mjs       # the feature files
 node qa/dup.mjs           # duplicate code
+moonx riantr/LunaShield@latest . --ignore README.mbt.md --format console,json --out <dir>
+                          # peer SAST; without --ignore it traps on README.mbt.md's one non-BMP character
 node qa/coverage.mjs      # coverage (after `moon coverage analyze -- -f cobertura`)
 node qa/perf.mjs          # performance and load (about four minutes)
 cd qa/fuzz && moon test --target native   # fuzz, against the published package
