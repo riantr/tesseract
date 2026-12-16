@@ -160,7 +160,7 @@ license should not change what a consumer's code has to compile against.
 | 19 | **Markdown format** | a durable memory written as a document: **13** new tests (9 codec, 4 file-level), **two mutants killed**, a hand-written document **byte-identical** after a read, and a consumer of the published **0.1.20** opens, writes, reopens by name and reads back | `node qa/api.mjs`, `moon test` |
 | 20 | **Version ring** | a note that is rewritten keeps what it said before: **26** new tests — **6** for the ring itself, **9** for the document and the store, **11** for the CLI's quoted key and its `versions` command; **six mutants killed** (the inverted rule turns **7** tests red, the writer without the version sections **3**, the reader without them **3**, the silent drop **1**, the greedy quote **1**, the missing line-break check **2**); the document's id moved to **markdown-2**, and a consumer of the published **0.1.21** rewrites a note, reopens the file and reads the old value back out of it | `node qa/api.mjs`, `moon test` |
 | 21 | **Branches** | a fork is a full copy at the fork point, and the two lines do not share their entries: **30** new tests — **22** for the branch model, **3** at the command seam, **4** for the durable store's refusals and **1** for the markdown reader; **fourteen mutants killed**, and two of them **found a test that was measuring something other than what it said** (the root's name was being refused by the taken-name check, so the explicit root check was redundant and was removed; the branch's capacity was expected to be refused where the tier evicts); the language's `mut`-field copy semantics were **measured** before the model was written; the CLI grew `fork`/`branch`/`branches`, and the durable binary, the store's `flush`, `DurableScope::act`, `DurableScope::clear` and `DurableMemory::reload` all **refuse** a branch rather than flatten it into a file. The loop also found and fixed a **published defect**: the markdown reader could not read a document whose manual clock stood at zero, which is exactly what `cmd/memory_db --manual-clock` writes | `node qa/api.mjs`, `moon test` |
-| 22 | **Peer SAST — LunaShield** | `riantr/LunaShield@0.4.15` over the tree with `README.mbt.md` excluded: **96** files / **1 436 774** bytes (80 `.mbt`, 15 `.mjs`, 1 `.json`) — **0 raw hits, 0 findings, 0 warnings**, in the default mode, `--taint report` and `--taint strict`; **1682** skipped — 1610 ignored (the `.repos` dependency snapshot, `dist/`, the excluded README), 72 unregistered language; **9 of the 11 MoonBit rules** made to fire on planted probes (MB006 and MB009 not exercised); the root scan **without** the exclusion **traps** in the published artifact (`RuntimeError: unreachable`, exit 1) — the tool's literate `.mbt.md` reader indexes UTF-16 code units and unwraps, and this README holds one non-BMP character (`🍎`, U+1F34E); the README scanned separately with that character substituted: 1 file, **0** findings | `moonx riantr/LunaShield@latest . --ignore README.mbt.md --format console,json --out <dir>` |
+| 22 | **Peer SAST — LunaShield** | `riantr/LunaShield@0.4.15` over the tree with `README.mbt.md` excluded: **96** files / **1 436 774** bytes (80 `.mbt`, 15 `.mjs`, 1 `.json`) — **0 raw hits, 0 findings, 0 warnings**, in the default mode, `--taint report` and `--taint strict`; **1682** skipped — 1610 ignored (the `.repos` dependency snapshot, `dist/`, the excluded README), 72 unregistered language; **9 of the 11 MoonBit rules** made to fire on planted probes (MB006 and MB009 not exercised); the root scan **without** the exclusion **traps** in the published artifact (`RuntimeError: unreachable`, exit 1) — the tool's literate `.mbt.md` reader indexes UTF-16 code units and unwraps, and this README holds one non-BMP character (`🍎`, U+1F34E); the README scanned separately with that character substituted: 1 file, **0** findings, though all 17 of its MoonBit fences are display-only (`moonbit nocheck`), so that zero is not code coverage | `moonx riantr/LunaShield@latest . --ignore README.mbt.md --format console,json --out <dir>` |
 
 ---
 
@@ -269,20 +269,30 @@ fails on the very character its text is about.
 whole-root scan finish: **1778** files discovered, **96** scanned, **1682**
 skipped — **1610** ignored (the `.repos` dependency snapshot, `dist/`, the
 excluded README) and **72** unregistered language — **1 436 774** bytes scanned,
-**0 raw hits, 0 findings, 0 warnings**, exit 0, **15.1 s**. The 96 are every
-tracked source file in a language the tool knows: 68 under `src/`, 17 under
-`qa/` (13 `.mjs`, 4 `.mbt` in the two nested modules), 8 under `cmd/`,
-`cli-smoke.mjs`, `gui-smoke.mjs` and `proton.project.json` — 80 `.mbt`, 15
-`.mjs`, 1 `.json`. The same scan with `--taint report` and `--taint strict`
-gives the same counts. The one file the workaround excludes, `README.mbt.md`,
-was scanned separately as a copy with `🍎` replaced by one ASCII character: 1
-file, 135 454 bytes, **0** findings. In the report the hand-excluded README is
-listed as `README.mbt.md (ignored)` — the same reason a `.gitignore` match gets —
-so the report alone does not say that an operator excluded it. The matcher is
-applied to files rather than directories, so `--exclude <dir>` marks a tree's
-files as ignored but does not stop the walk from entering it; `--shard 0/20` on
-`.mooncakes` scanned 66 files and reported 7 findings, which is the other way
-past a trapping file — by not giving it to the run.
+**0 raw hits, 0 findings, 0 warnings**, exit 0, **10.0–15.1 s** over two runs
+(the command as written, run from the repository root, reproduces the same
+counts). The 96 are every tracked source file in a language the tool knows: 68
+under `src/`, 17 under `qa/` (13 `.mjs`, 4 `.mbt` in the two nested modules), 8
+under `cmd/`, `cli-smoke.mjs`, `gui-smoke.mjs` and `proton.project.json` — 80
+`.mbt`, 15 `.mjs`, 1 `.json`. The same scan with `--taint report` and `--taint
+strict` gives the same counts. The one file the workaround excludes,
+`README.mbt.md`, was scanned separately as a copy with `🍎` replaced by one
+ASCII character: 1 file, 135 454 bytes, **0** findings — and that zero covers no
+code. All **17** of the file's MoonBit fences are `moonbit nocheck`, the
+display-only form the tool blanks (`mbt check` and `moonbit check` are the live
+ones, as the tool's own literate reader notes), so the sanitized copy scans to
+nothing whether or not a fence held a finding; the `🍎` that traps the tool sits
+in a prose line outside every fence. The trap is a property of the file's text,
+not of its code. In the report the hand-excluded README is listed as
+`README.mbt.md (ignored)` — the same reason a `.gitignore` match gets — so the
+report alone does not say that an operator excluded it. An exclusion by
+directory works too: on a temporary directory holding a trapping `.mbt.md`
+under `sub/`, `--exclude sub` skips it (1 scanned, 1 skipped, exit 0) while the
+same tree without the flag traps — the matcher is applied to files, so the walk
+enters the directory and the matcher marks its files ignored before the
+analyser sees them. `--shard 0/20` on `.mooncakes` scanned 66 files and reported
+7 findings, which is the other way past a trapping file — by not giving it to
+the run.
 
 **Nine of the eleven MoonBit rules were made to fire.** A zero is only a
 measurement if the rules can fire at all. Two planted probes (one via
@@ -1223,11 +1233,12 @@ accessor of the two opaque value types returns the number the contract names.
   MoonBit rules were shown to fire on planted probes and the other two were not
   exercised. **72** files were skipped as unregistered language (`.md`, `.pkg`,
   `.mbti`, `.feature`, `.ps1`, `.html`, `.png`, …), the `.repos` dependency
-  snapshot and `dist/` were ignored, and `README.mbt.md` was scanned only with
-  its one non-BMP character substituted — the unmodified file traps the tool's
-  literate reader. The run says: no rule in that pack matched on those 96 files
-  (`raw_hits = 0`). It does not cover the 72 skipped files, and it is not a
-  vulnerability assessment.
+  snapshot and `dist/` were ignored; `README.mbt.md` traps the tool's literate
+  reader on its one non-BMP character and was scanned only as a copy with that
+  character substituted, and all **17** of its MoonBit fences are display-only
+  (`moonbit nocheck`) — so not a line of its code is analysed either way. The
+  run says: no rule in that pack matched on those 96 files (`raw_hits = 0`). It
+  does not cover the 72 skipped files, and it is not a vulnerability assessment.
 - **The published 0.1.22 was verified from the outside, and that is not the
   same as audited.** Verified: the registry reports `latest = 0.1.22`,
   `build = success`, `license = MIT`, `yanked = False`; the publish workflow
