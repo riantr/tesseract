@@ -4,16 +4,20 @@ Measured against the tree that ships as **v0.1.22** — the release that adds th
 **branches** (`LOOP12.md`) and lets a document whose clock stood at zero be read
 again — after the tree that shipped as **v0.1.21**, the release that lets a key
 have spaces and a note say what it said before.
-The sweep itself was run against the **v0.1.19** tree, and the two **peer
-analyser** rows (17 and 18) still carry that round's numbers, recorded by the
-analysers' own versions; every other row has been re-measured against this
-tree — **except rows 13 and 14**, the performance and load rows, which the
-branch round could not re-measure on a loaded machine and which keep the
-**0.1.21 record** (see *What is not claimed*). Row **22** is new this round: the
-peer SAST analyser `riantr/LunaShield@0.4.15` was run against this tree (see
-*The LunaShield sweep*). Every number below was produced by a tool in `qa/` or
-by a named analyser, and every tool prints where its number came from. A number
-that could not be measured says so instead of carrying an estimate.
+The sweep itself was run against the **v0.1.19** tree. Row **17**
+(`moonbit_static_analysis@0.6.1`) still carries that round's numbers; row **18**
+was re-measured against **this** tree with **0.1.50** — the LunaFlow that
+`@latest` resolves to — nine releases after the **0.1.41** §14 recorded, and the
+same tree was measured again under **0.1.41** so the move of the tool is
+separated from the move of the tree (see *The LunaFlow sweep*). Every other row
+has been re-measured against this tree — **except rows 13 and 14**, the
+performance and load rows, which the branch round could not re-measure on a
+loaded machine and which keep the **0.1.21 record** (see *What is not
+claimed*). Row **22** is new this round: the peer SAST analyser
+`riantr/LunaShield@0.4.15` was run against this tree (see *The LunaShield
+sweep*). Every number below was produced by a tool in `qa/` or by a named
+analyser, and every tool prints where its number came from. A number that could
+not be measured says so instead of carrying an estimate.
 
 **The branch rows are published now.** The branches ship in **0.1.22**, so the
 symbol counts (rows 6 and 7) and the test count (row 4) are both the tree's and
@@ -25,7 +29,7 @@ nothing, because the behaviours they measure did not move — and the two
 **nested modules** were gated again against the published package (**9/9** and
 **6/6**), which they are the only tests that can be.
 
-**This round was QA'd by the two published analysers** —
+**The round §14 records was QA'd by the two published analysers** —
 `riantr/moonbit_static_analysis@0.6.1` and `riantr/LunaFlow@0.1.41` — and the
 verdict they produced is the one in §16: **no defect in the code** (86 findings,
 18 of them checkable and all 18 still false), **two verification conditions
@@ -39,8 +43,11 @@ record rather than about the code: `@latest` is not a pin. The previous round
 measured `moonbit_static_analysis@0.6.0` and `LunaFlow@0.1.40`; this round
 measured **0.6.1** and **0.1.41**, and the same tree gives a different set of
 numbers — LunaFlow's findings go from 138 to 86 because 0.1.41 dropped a whole
-finding family. A peer analyser has to be recorded **by version**, or the next
-round cannot compare with this one.
+finding family. Row **18** adds a third measurement: on **this** tree 0.1.41
+reports **90** findings and **0.1.50** reports **126**, so the +36 is the
+tool's own nine releases and not the tree's (the tree's move, at a constant
+0.1.41, is +4 — see *The LunaFlow sweep*). A peer analyser has to be recorded
+**by version and by tree**, or the next round cannot compare with this one.
 
 The sweep that found the defects ran against 0.1.13. This round **acted on what it
 found**: the findings that were defects are fixed, the findings that were questions
@@ -156,7 +163,7 @@ license should not change what a consumer's code has to compile against.
 | 15 | **Duplicate code** | **27** duplicated blocks / **174** duplicated lines over 76 files (20 blocks in library code, 7 in tests) — four of the library blocks were a fact written out twice, and are now one fact (§16); the branch model added **no** duplicated block | `node qa/dup.mjs` |
 | 16 | **Metrics** | this table; and the defects below, with the proof that each one was real | — |
 | 17 | **Peer static analysis** | `moonbit_static_analysis@0.6.1`: 91 files, **81 understood (89.0 %)**, **actionable = 0**; 651 notices, all scope limits; **9** withheld; the 10 partly-read files are one parser blind spot — a **tuple pattern in a `for` header**, of which this package has 38 — and the interface index was rebuilt from the **current** pins this time, not from a stale snapshot | `moonx riantr/moonbit_static_analysis@latest . --extern-iface-dir .repos` |
-| 18 | **Peer trace analysis** | `LunaFlow@0.1.41 --funnel`: 75 files, 1307 functions, 10 927 statements, **680 164** trace events, 103 040 steps, 8 taint sinks, level 3, **86** findings — of which **18** were checkable and **all 18 are false positives**, each refuted by running the code (see §14) — and the L3 layer now reports **2 VCs proved, 0 failed, 0 unknown**, where it reported none at all | `moonx riantr/LunaFlow@latest . --funnel` |
+| 18 | **Peer trace analysis** | `LunaFlow@0.1.50 --funnel`: **80** files (every `.mbt`), **1440** functions of which **926** were entered, 10 **760** statements read (**10 682** understood, **99.2 %**), **851 579** trace events over 146 **808** steps, 13 taint sinks, level 3, **126** distinct findings (**269** observations before de-duplication) — 67 error / 56 warning / 3 info, 51 certain / 75 unknown — with **no dynamically witnessed counterexample** anywhere in the run; by family: **52** coverage gaps (`BUDGET-EXCEEDED`: 44 at the 2,000-step function cap, 8 at depth 6), **51** certain may-claims each discharged at its guard or its caller, **23** taint provenance/assumption rows and **3** abstract-reachability rows (see *The LunaFlow sweep*, including the 13-function probe that measures which guard shapes the interval domain carries). L3 reports **2 VCs proved, 0 failed, 0 unknown**, `contracts_found = 1`. Recorded with a controlled **0.1.41** run on the same tree (**90** findings): §14's 86 findings / 18 checkable were **0.1.41 on the v0.1.19 tree** | `moonx riantr/LunaFlow@latest . --funnel --metrics` |
 | 19 | **Markdown format** | a durable memory written as a document: **13** new tests (9 codec, 4 file-level), **two mutants killed**, a hand-written document **byte-identical** after a read, and a consumer of the published **0.1.20** opens, writes, reopens by name and reads back | `node qa/api.mjs`, `moon test` |
 | 20 | **Version ring** | a note that is rewritten keeps what it said before: **26** new tests — **6** for the ring itself, **9** for the document and the store, **11** for the CLI's quoted key and its `versions` command; **six mutants killed** (the inverted rule turns **7** tests red, the writer without the version sections **3**, the reader without them **3**, the silent drop **1**, the greedy quote **1**, the missing line-break check **2**); the document's id moved to **markdown-2**, and a consumer of the published **0.1.21** rewrites a note, reopens the file and reads the old value back out of it | `node qa/api.mjs`, `moon test` |
 | 21 | **Branches** | a fork is a full copy at the fork point, and the two lines do not share their entries: **30** new tests — **22** for the branch model, **3** at the command seam, **4** for the durable store's refusals and **1** for the markdown reader; **fourteen mutants killed**, and two of them **found a test that was measuring something other than what it said** (the root's name was being refused by the taken-name check, so the explicit root check was redundant and was removed; the branch's capacity was expected to be refused where the tier evicts); the language's `mut`-field copy semantics were **measured** before the model was written; the CLI grew `fork`/`branch`/`branches`, and the durable binary, the store's `flush`, `DurableScope::act`, `DurableScope::clear` and `DurableMemory::reload` all **refuse** a branch rather than flatten it into a file. The loop also found and fixed a **published defect**: the markdown reader could not read a document whose manual clock stood at zero, which is exactly what `cmd/memory_db --manual-clock` writes | `node qa/api.mjs`, `moon test` |
@@ -318,6 +325,232 @@ LunaShield named no finding in the tree. `README.mbt.md`'s `🍎` was **not**
 removed — the sentence is correct and the defect is the tool's — and this row,
 this section, the *What is not claimed* bullet and the reproduce line are the
 record.
+
+---
+
+## The LunaFlow sweep (LunaFlow 0.1.50, against the 0.1.22 tree)
+
+**What ran, and what it resolved to.** `moonx riantr/LunaFlow@latest` resolves
+to **0.1.50** today — nine releases after the **0.1.41** that §14 recorded — and
+was run over the repository root:
+
+```sh
+moonx riantr/LunaFlow@latest . --funnel --metrics --out <dir>
+```
+
+`--funnel` runs L1 → L2 → L3 with escalation; `--metrics` prints the adequacy
+block. The same tree was then measured again under **0.1.41**, the version §14
+used, so the two moves in the numbers are separable: what the tree did between
+v0.1.19 and v0.1.22, and what the tool did between 0.1.41 and 0.1.50.
+
+**The ingestion.** **80** files — every `.mbt` in the module, including the two
+nested modules' four files — **1440** functions of which **926** were entered
+(64.3 %), the CFG pass covered **600** of them, **10 760** statements of which
+**10 682** were understood (**99.2 %**, 78 unsupported), **851 579** trace
+events over **146 808** steps, in **16** packages each with its own **400 000**
+step budget, 13 taint sinks, level 3, **4 321 ms** inside the analyser and
+**12.8 s** wall including process start and writing **16** trace files
+(**134 MB**). The metrics block printed **851 571** events before the traces
+were written; the summary's **851 579** is the number the sidecar and the
+traces were derived from.
+
+**The findings.** **126** distinct rows — the metrics line's **269** is the
+observation count *before* de-duplication across trials and layers, a
+different quantity that the report's own §5.11 says must not be compared with
+the distinct count:
+
+| family | n | severity | verdict | method | what the row claims |
+|---|---:|---|---|---|---|
+| `BUDGET-EXCEEDED` | 52 | warning | unknown | dynamic | a function's own step budget ran out: **44** at `max_steps=2000`, **8** at `max_depth=6` |
+| `INTEGER-OVERFLOW` | 31 | error | certain | L2-EVA | `±constant` on an `Int32` the interval domain does not bound |
+| `TAINT-INDEX` | 19 | error | unknown | L2-abstract (10), dynamic+symbolic (9) | a parameter's value reaches an array index; **"no out-of-bounds access was witnessed"** is in the message |
+| `INDEX-OOB` | 16 | error | certain | L2-EVA | the index interval is not contained in the length interval |
+| `TAINT-INDEX-RANGE` | 4 | warning | unknown | dynamic+symbolic | a caller-supplied array with the index *assumed* in bounds |
+| `UNREACHABLE` | 3 | info | certain | L2-abstract | a branch unreachable **for the abstract input set** |
+| `NONE-DEREF` | 1 | error | certain | L2-EVA | an unwrap under a `!= None` neighbour |
+
+Every row is accounted for, and **none is a defect**:
+
+- **52 coverage gaps.** The per-function cap (`max_steps=2000`, `max_depth=6`)
+  stops the interpreter inside large dispatch functions (`execute`, `run_stmt`,
+  `filter_rows`, `eval_bool`, `plane_cells`, …). The package budget was *not*
+  exhausted (`budget-spent=0`, `stopped-by=none`) — the headline prints only
+  that budget, so a reader who took the 52 rows for "the analyser ran out of
+  budget" would be describing a different budget from the one that ran out.
+- **51 certain may-claims, each discharged at a named guard.** The evidence
+  field is what makes this check possible: `index [0,0] vs length
+  [0,2147483647]`, `result [-2147483647,2147483648]` — the model never
+  narrowed the thing the code narrows. The **16** `INDEX-OOB` rows are **5**
+  on an unconstrained index parameter whose only caller guards it
+  (`words[0]` in `command`, after `run_command`'s empty check; `rows_from`'s
+  `d[i]`/`y[i]`, both called with arrays the same size; `index_before`'s
+  `keys[a]`/`keys[b]`; `sort_indices`' `idx[k]`, with `lo = 0` from its only
+  call site), **5** where two lengths are compared to each other or to a
+  computed value (`geometry_predicate`'s `args.length() != (if wants_two {2}
+  else {1})`, `run_insert`'s `cols.length() != values.length()`, and the two
+  test helpers' `assert_eq`), **3** an array whose length comes from a counted
+  loop (`parse_coords_raw`'s four pushes, `slab_violations`' counts), **1**
+  from arithmetic on a length (`join_body`'s `last = length - 1`), **1** from
+  an excluded length (`branch_of`'s `== 1` early return), and **1** from a
+  loop whose counter jumps by two across a `continue` (`take_format`). The
+  **31** `INTEGER-OVERFLOW` rows are **29** additions of 1 or 2 to a value the
+  same function first reads with `String::at`/`cu_at` — core's own
+  documentation for `String::at` is "Panics if the index is out of bounds"
+  (`lib/core/builtin/intrinsics.mbt`), so the panic is reached before the add
+  can wrap, and for a string of length L ≤ 2³¹−1 an index `at` accepted is at
+  most L−1 — and **2** on `sort_indices`' `hi - lo` / `lo + (hi - lo) / 2`,
+  whose only call site passes `0` and `rows.length()`. The `NONE-DEREF` row
+  sits directly under an `else if position_filter != None`.
+- **23 taint rows are provenance, not defects.** `TAINT-INDEX`'s own message
+  says no out-of-bounds access was witnessed; the sites are the parser's
+  cursor (`p.toks[p.pos]`), `digit_at` (which guards with
+  `position_in_bounds` and returns `NO_DIGIT` before the read), and similar
+  field-through-parameter flows. `TAINT-INDEX-RANGE` is the dynamic layer
+  assuming a caller-supplied array's index in bounds.
+- **3 `UNREACHABLE` rows are statements about the abstract input set**, not
+  about the code: `list_files`'s `else` (reachable with a real parse-error
+  report) and `eval_in`'s `hit`/`saw_null` branches.
+
+**No row is a dynamically witnessed counterexample.** The `witnessed` field
+reads `static` on 51 rows and `no` on 75; there is no execution witness
+anywhere in the run. That is the same verdict as §14 — no defect in the code —
+but it is a weaker statement than "the tree is safe", and it is recorded as
+the weaker statement.
+
+**The guard probe: why a may-claim needs a falsifier.** A may-out-of-bounds
+row is only interesting if the analysis would have stayed silent when the code
+did guard. So a 13-function probe — one temp directory, `--level 2`, no
+dependencies — was written and run, and the shapes the interval domain carries
+and loses are now measured rather than assumed:
+
+| the guard in the code | function in the probe | reported? |
+|---|---|---|
+| loop `while i < xs.length()`, counter from literal 0, step 1 | `loop_sum` | **no** |
+| explicit `i < 0 \|\| i >= xs.length()` early return | `guarded_get` | **no** |
+| literal equality `a.length() != 2` early return | `eq_len` | **no** |
+| add under `if i < hi` | `inc_bounded` | **no** |
+| add under an explicit range check | `inc_checked` | **no** |
+| an index parameter with no guard in the function | `raw_get`, `tied_zip` | yes |
+| a length excluded by `== 1`, then `words[1]` | `branch_name` | yes |
+| `!= None` and then `unwrap()` | `opt_guard` | yes |
+| an array built by a counted loop (4 pushes, then `a[3]`) | `counted_len` | yes |
+| equality against a *parameter* | `eq_n` | yes |
+| equality against a *computed value* | `eq_ternary` | yes |
+| `i + 1` on an unconstrained parameter | `inc` | yes |
+
+13 functions, 13 findings (6 `INDEX-OOB`, 1 `NONE-DEREF`, 1
+`INTEGER-OVERFLOW`, 2 `TAINT-INDEX`, 3 `TAINT-INDEX-RANGE`). The domain is
+not blind, and the may-claims are precisely the guard shapes it does not
+model — that is the falsifier for this section's triage. Its source, condensed
+(each body was spelled over several lines in the file the run used):
+
+```moonbit
+fn raw_get(xs : Array[Int32], i : Int32) -> Int32 { xs[i] }        // reported
+
+fn loop_sum(xs : Array[Int32]) -> Int32 {                          // silent
+  let mut s = 0
+  let mut i = 0
+  while i < xs.length() { s = s + xs[i]; i = i + 1 }
+  s
+}
+
+fn guarded_get(xs : Array[Int32], i : Int32) -> Int32 {            // silent
+  if i < 0 || i >= xs.length() { return -1 }
+  xs[i]
+}
+
+fn tied_zip(a : Array[Int32], b : Array[Int32], i : Int32) -> Int32 {   // reported
+  if a.length() != b.length() { return -1 }
+  b[i]
+}
+
+fn inc(i : Int32) -> Int32 { i + 1 }                               // reported
+
+fn inc_bounded(i : Int32, hi : Int32) -> Int32 {                   // silent
+  if i < hi { i + 1 } else { hi }
+}
+
+fn inc_checked(i : Int32) -> Int32 {                               // silent
+  if i < 0 || i >= 2147483647 { return i }
+  i + 1
+}
+
+fn eq_len(a : Array[Int32]) -> Int32 {                             // silent
+  if a.length() != 2 { return -1 }
+  a[1]
+}
+
+fn branch_name(words : Array[String]) -> String {                  // reported
+  if words.length() == 1 { return "" }
+  if words.length() > 2 { return "" }
+  words[1]
+}
+
+fn opt_guard(v : Int32?) -> Int32 {                                // reported (NONE-DEREF)
+  if v != None { v.unwrap() } else { 0 }
+}
+
+fn counted_len() -> Int32 {                                        // reported
+  let a : Array[Int32] = []
+  let mut j = 0
+  while j < 4 { a.push(j); j = j + 1 }
+  a[3]
+}
+
+fn eq_n(a : Array[Int32], n : Int32) -> Int32 {                    // reported
+  if a.length() != n { return -1 }
+  a[0]
+}
+
+fn eq_ternary(a : Array[Int32], two : Bool) -> Int32 {             // reported
+  if a.length() != (if two { 2 } else { 1 }) { return -1 }
+  a[1]
+}
+```
+
+**The controlled comparison: what the tool moved, and what the tree moved.**
+The same tree under 0.1.41 reports **90** findings, so:
+
+| | v0.1.19 + 0.1.41 (§14) | 0.1.22 + 0.1.41 | 0.1.22 + 0.1.50 |
+|---|---:|---:|---:|
+| files / functions / statements | 75 / 1307 / 10 927 | 80 / 1440 / 11 951 | 80 / 1440 / 10 760 |
+| unsupported statements | — | 1 765 | **78** |
+| trace events / steps | 680 164 / 103 040 | 692 561 / 103 443 | 851 579 / 146 808 |
+| taint sinks | 8 | 7 | 13 |
+| findings | 86 | **90** | **126** |
+
+The tree's move (v0.1.19 → 0.1.22: branches, +5 files, +133 functions) cost
+**+4** findings at a constant tool version. The tool's nine releases, at a
+constant tree, moved the count by **+36**: `BUDGET-EXCEEDED` +32,
+`INTEGER-OVERFLOW` +31, `TAINT-INDEX-RANGE` +4, `TAINT-INDEX` +2,
+`INDEX-OOB` −19, `UNREACHABLE` −1, and four families to zero (`DEAD-CODE` −6,
+`RANGE-VIOLATION` −3, `DIVISION-BY-ZERO` −2, `INFINITE-LOOP` −2), with
+unsupported statements falling 1 765 → 78. The two verification conditions of
+§14 are the same two: **2 VCs proved, 0 failed, 0 unknown**, at 0.1.41 and at
+0.1.50, `contracts_found = 1`.
+
+**Three properties of the report that shaped this triage.** Recorded because
+they are about the tool, not the tree:
+
+- **The same epistemic object gets two verdict words.** An `INDEX-OOB` row says
+  it "may be out of bounds on some inputs" and its verdict is **certain**
+  (confidence 0.6); a `TAINT-INDEX` row says it "may reach" the same place and
+  its verdict is **unknown** (confidence 0.6). A reader who maps *certain* to
+  *real* counts 51 may-claims as errors — the two words describe the analysis,
+  not the code.
+- **`TAINT-INDEX` is `error` severity while its message says "no out-of-bounds
+  access was witnessed".** Severity and evidence point the same run in two
+  directions: 19 error rows are provenance facts.
+- **The metrics block prints one budget and the rows come from another.** The
+  headline says `step-budget=400000 … stopped-by=none`; 52 of the rows are the
+  per-function `max_steps=2000` / `max_depth=6` caps, which the headline never
+  names.
+
+**What was revised here, and what was not.** Nothing in the code changed:
+LunaFlow named no defect in the tree. No guard was added to please the
+analyser — the guards that discharge the may-claims are the ones the code
+already had. This row, this section, the *What is not claimed* bullet and the
+reproduce line are the record.
 
 ---
 
@@ -1285,12 +1518,20 @@ accessor of the two opaque value types returns the number the contract names.
   every re-publish reproduces them, and they do not make the exit code non-zero:
   the exit code means *the working tree has a defect*.
 - **The two analysers' verdicts are about the code, not about the release.**
-  `moonbit_static_analysis` reports `actionable = 0` and LunaFlow's 86
-  findings are 18 checkable ones that are all false positives — but neither
-  tool compiles a package, checks a dependency set, or opens a consumer's
-  build. The defect that made 0.1.17 unusable was found by *running* them,
-  and it would have been found by any build: a tool that reports on the code
-  is not a tool that reports on what will ship.
+  `moonbit_static_analysis` reports `actionable = 0`, and LunaFlow's **126**
+  findings on this tree are may-claims, coverage gaps and provenance notes —
+  **no row is a dynamically witnessed counterexample** (`witnessed` is
+  `static` or `no` on all of them). The 51 `certain` rows were each checked
+  against their guard: every one is discharged by a guard shape the interval
+  domain does not carry — an Option tested with `!= None` and then unwrapped,
+  a length excluded by `== 1`, two lengths compared to each other or to a
+  computed value, a length built by a counted loop, a value bounded by the
+  panic of `String::at` or by its only caller — and *The LunaFlow sweep*
+  measures each shape carried or lost in a 13-function probe. Neither tool
+  compiles a package, checks a dependency set, or opens a consumer's build. The
+  defect that made 0.1.17 unusable was found by *running* them, and it would
+  have been found by any build: a tool that reports on the code is not a tool
+  that reports on what will ship.
 - **A contract does not make the analyser's finding go away, and both readings
   are recorded.** `floor_div` now has a `//@ requires b != 0;` the deductive
   layer discharges, and the abstract-interpretation layer still reports
@@ -1358,6 +1599,8 @@ node qa/gherkin.mjs       # the feature files
 node qa/dup.mjs           # duplicate code
 moonx riantr/LunaShield@latest . --ignore README.mbt.md --format console,json --out <dir>
                           # peer SAST; without --ignore it traps on README.mbt.md's one non-BMP character
+moonx riantr/LunaFlow@latest . --funnel --metrics --out <dir>
+                          # peer trace analysis; resolves to 0.1.50, nine releases after §14's 0.1.41
 node qa/coverage.mjs      # coverage (after `moon coverage analyze -- -f cobertura`)
 node qa/perf.mjs          # performance and load (about four minutes)
 cd qa/fuzz && moon test --target native   # fuzz, against the published package
