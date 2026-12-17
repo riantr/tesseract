@@ -341,7 +341,10 @@ moonx riantr/LunaFlow@latest . --funnel --metrics --out <dir>
 `--funnel` runs L1 → L2 → L3 with escalation; `--metrics` prints the adequacy
 block. The same tree was then measured again under **0.1.41**, the version §14
 used, so the two moves in the numbers are separable: what the tree did between
-v0.1.19 and v0.1.22, and what the tool did between 0.1.41 and 0.1.50.
+v0.1.19 and v0.1.22, and what the tool did between 0.1.41 and 0.1.50. The
+command as printed was also re-run with an `--out` directory that did **not**
+exist: the tool creates it, and the same **80** files / **1440** functions /
+**126** findings come back.
 
 **The ingestion.** **80** files — every `.mbt` in the module, including the two
 nested modules' four files — **1440** functions of which **926** were entered
@@ -350,7 +353,7 @@ nested modules' four files — **1440** functions of which **926** were entered
 events over **146 808** steps, in **16** packages each with its own **400 000**
 step budget, 13 taint sinks, level 3, **4 321 ms** inside the analyser and
 **12.8 s** wall including process start and writing **16** trace files
-(**134 MB**). The metrics block printed **851 571** events before the traces
+(**134 187 431 bytes**). The metrics block printed **851 571** events before the traces
 were written; the summary's **851 579** is the number the sidecar and the
 traces were derived from.
 
@@ -419,7 +422,7 @@ the weaker statement.
 
 **The guard probe: why a may-claim needs a falsifier.** A may-out-of-bounds
 row is only interesting if the analysis would have stayed silent when the code
-did guard. So a 13-function probe — one temp directory, `--level 2`, no
+did guard. So a 15-function probe — one temp directory, `--level 2`, no
 dependencies — was written and run, and the shapes the interval domain carries
 and loses are now measured rather than assumed:
 
@@ -436,13 +439,20 @@ and loses are now measured rather than assumed:
 | an array built by a counted loop (4 pushes, then `a[3]`) | `counted_len` | yes |
 | equality against a *parameter* | `eq_n` | yes |
 | equality against a *computed value* | `eq_ternary` | yes |
+| a loop counter that jumps by two across a `continue` | `step_two` | yes |
+| `last = lines.length() - 1`, then a range walk | `last_from_len` | yes |
 | `i + 1` on an unconstrained parameter | `inc` | yes |
 
-13 functions, 13 findings (6 `INDEX-OOB`, 1 `NONE-DEREF`, 1
-`INTEGER-OVERFLOW`, 2 `TAINT-INDEX`, 3 `TAINT-INDEX-RANGE`). The domain is
-not blind, and the may-claims are precisely the guard shapes it does not
-model — that is the falsifier for this section's triage. Its source, condensed
-(each body was spelled over several lines in the file the run used):
+15 functions, 15 findings (8 `INDEX-OOB`, 1 `NONE-DEREF`, 1
+`INTEGER-OVERFLOW`, 2 `TAINT-INDEX`, 3 `TAINT-INDEX-RANGE`). The `reported?`
+column is about the guard-shaped families — `INDEX-OOB`, `INTEGER-OVERFLOW`,
+`NONE-DEREF`; the probe's five taint rows are separate, and one of them
+(`TAINT-INDEX-RANGE.observed-in-range`, on `guarded_get`) is the dynamic layer
+seeing the index land inside a modelled array — a different claim from a guard
+failure. The domain is not blind, and the may-claims are precisely the guard
+shapes it does not model — that is the falsifier for this section's triage.
+Its source, condensed (each body was spelled over several lines in the file
+the run used):
 
 ```moonbit
 fn raw_get(xs : Array[Int32], i : Int32) -> Int32 { xs[i] }        // reported
@@ -505,6 +515,26 @@ fn eq_n(a : Array[Int32], n : Int32) -> Int32 {                    // reported
 fn eq_ternary(a : Array[Int32], two : Bool) -> Int32 {             // reported
   if a.length() != (if two { 2 } else { 1 }) { return -1 }
   a[1]
+}
+
+fn step_two(argv : Array[String]) -> Int32 {                       // reported
+  let mut n = 0
+  let mut i = 0
+  while i < argv.length() {
+    if argv[i] == "--x" { i = i + 2; continue }
+    n = n + argv[i].length()
+    i = i + 1
+  }
+  n
+}
+
+fn last_from_len(lines : Array[String]) -> Int32 {                 // reported
+  let mut last = lines.length() - 1
+  while last >= 0 && lines[last] == "" { last = last - 1 }
+  let mut n = 0
+  let mut i = 0
+  while i <= last { n = n + lines[i].length(); i = i + 1 }
+  n
 }
 ```
 
